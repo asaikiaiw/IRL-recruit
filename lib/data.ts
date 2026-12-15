@@ -1,0 +1,67 @@
+import "server-only";
+import type { Tx } from "./db";
+import type { Activity, Assignment, Lead, Log, Options, User } from "./types";
+
+const code = "'LD-' || lpad(l.lead_no::text, 5, '0')";
+
+export async function getLeads(tx: Tx, id?: string) {
+  const { rows } = await tx.query<Lead>(`
+    select l.id, ${code} as code, l.candidate_name, l.email, l.phone, l.location, l.city, l.state, l.custom_fields,
+      l.status, coalesce(o.stage, 'open') as stage, l.source, l.job_role, l.reason, l.follow_up_date::text, l.created_at, l.updated_at, u.name as uploaded_by_name,
+      a.recruiter_id, r.name as recruiter_name, a.assigned_at
+    from leads l
+    left join field_options o on o.field = 'calling_status' and o.value = l.status
+    left join lead_assignments a on a.lead_id = l.id and a.assignment_status = 'active'
+    left join directory() r on r.id = a.recruiter_id
+    left join directory() u on u.id = l.uploaded_by
+    ${id ? "where l.id = $1" : ""}
+    order by l.lead_no`, id ? [id] : []);
+  return rows;
+}
+
+export async function getOptions(tx: Tx): Promise<Options> {
+  const { rows } = await tx.query<{ field: keyof Options; value: string; stage: string | null }>(
+    "select field, value, stage from field_options order by field, position, value");
+  const of = (field: keyof Options) => rows.filter((r) => r.field === field);
+  return {
+    calling_status: of("calling_status").map((r) => ({ value: r.value, stage: r.stage as Options["calling_status"][number]["stage"] })),
+    source: of("source").map((r) => r.value), role: of("role").map((r) => r.value), location: of("location").map((r) => r.value),
+  };
+}
+
+export async function getUsers(tx: Tx) {
+  const { rows } = await tx.query<User>(`
+    select p.id, p.name, p.email, p.phone, p.avatar, p.role, array_remove(array[p.role, p.extra_role], null)::text[] as roles, p.status, p.created_at, p.last_login
+    from profiles p order by p.role, p.name`);
+  return rows;
+}
+
+export async function getActivities(tx: Tx, leadId?: string) {
+  const { rows } = await tx.query<Activity>(`
+    select x.id, x.lead_id, ${code} as code, l.candidate_name, x.recruiter_id, r.name as recruiter_name, x.status,
+      x.reason, x.call_outcome, x.feedback, x.follow_up_date::text, x.created_at
+    from lead_activities x join leads l on l.id = x.lead_id left join directory() r on r.id = x.recruiter_id
+    ${leadId ? "where x.lead_id = $1" : ""}
+    order by x.created_at desc limit 1000`, leadId ? [leadId] : []);
+  return rows;
+}
+
+export async function getLogs(tx: Tx, limit = 1000) {
+  // log_actors() returns names only for the entries this caller is allowed to read.
+  const { rows } = await tx.query<Log>(`
+    select g.id, a.name as user_name, coalesce(g.actor_role, a.role) as user_role, g.action, g.description, g.lead_id, g.created_at
+    from activity_logs g join log_actors() a on a.id = g.user_id
+    order by g.created_at desc limit $1`, [limit]);
+  return rows;
+}
+
+export async function getAssignments(tx: Tx, leadId?: string) {
+  const { rows } = await tx.query<Assignment>(`
+    select a.id, a.lead_id, ${code} as code, l.candidate_name, l.location, r.name as recruiter_name,
+      b.name as assigned_by_name, a.assigned_at, a.ended_at, a.assignment_status
+    from lead_assignments a join leads l on l.id = a.lead_id
+    left join directory() r on r.id = a.recruiter_id left join directory() b on b.id = a.assigned_by
+    ${leadId ? "where a.lead_id = $1" : ""}
+    order by a.assigned_at desc, l.lead_no limit 2000`, leadId ? [leadId] : []);
+  return rows;
+}

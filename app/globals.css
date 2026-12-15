@@ -1,0 +1,73 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@theme {
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+body { @apply bg-slate-50 font-sans text-slate-800 antialiased; }
+h1, h2, h3 { letter-spacing: -0.011em; }
+/* Equal-width digits keep counts and table columns aligned. */
+table, [data-stat] { font-variant-numeric: tabular-nums; }
+button:not(:disabled), select, summary, [type="checkbox"], [type="radio"] { cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+
+/* Theme. light-dark() picks a value from color-scheme, so each colour is declared once. */
+html { color-scheme: light; }
+html[data-mode="dark"] { color-scheme: dark; }
+html[data-mode="system"] { color-scheme: light dark; }
+
+html, html[data-accent="blue"] {
+  --a-600: #2563eb; --a-500: #3b82f6;
+  --a-ink: light-dark(#1d4ed8, #93c5fd); --a-ink2: light-dark(#1e40af, #bfdbfe);
+  --a-tint: light-dark(#eff6ff, #172a4d); --a-tint2: light-dark(#dbeafe, #1e3a6e);
+}
+html[data-accent="violet"] {
+  --a-600: #7c3aed; --a-500: #8b5cf6;
+  --a-ink: light-dark(#6d28d9, #c4b5fd); --a-ink2: light-dark(#5b21b6, #ddd6fe);
+  --a-tint: light-dark(#f5f3ff, #2a1f4d); --a-tint2: light-dark(#ede9fe, #3b2a6e);
+}
+html[data-accent="emerald"] {
+  --a-600: #047857; --a-500: #10b981;
+  --a-ink: light-dark(#065f46, #6ee7b7); --a-ink2: light-dark(#064e3b, #a7f3d0);
+  --a-tint: light-dark(#ecfdf5, #0f332b); --a-tint2: light-dark(#d1fae5, #14473a);
+}
+html[data-accent="rose"] {
+  --a-600: #be123c; --a-500: #f43f5e;
+  --a-ink: light-dark(#9f1239, #fda4af); --a-ink2: light-dark(#881337, #fecdd3);
+  --a-tint: light-dark(#fff1f2, #3d1625); --a-tint2: light-dark(#ffe4e6, #561f33);
+}
+
+html {
+  --color-blue-50: var(--a-tint); --color-blue-100: var(--a-tint2); --color-blue-500: var(--a-500);
+  --color-blue-600: var(--a-600); --color-blue-700: var(--a-ink); --color-blue-800: var(--a-ink2);
+
+  --surface: light-dark(#ffffff, #131c2f);
+  --color-slate-50: light-dark(#f8fafc, #0b1120);
+  --color-slate-100: light-dark(#f1f5f9, #1c2740);
+  --color-slate-200: light-dark(#e2e8f0, #26324c);
+  --color-slate-300: light-dark(#cbd5e1, #3a4865);
+  --color-slate-400: light-dark(#94a3b8, #76859f);
+  --color-slate-500: light-dark(#64748b, #95a3bb);
+  --color-slate-600: light-dark(#475569, #b4c0d4);
+  --color-slate-700: light-dark(#334155, #cbd5e5);
+  --color-slate-800: light-dark(#1e293b, #e2e8f0);
+  --color-slate-900: light-dark(#0f172a, #f1f5f9);
+
+  --color-indigo-50: light-dark(#eef2ff, #232653); --color-indigo-700: light-dark(#4338ca, #c7d2fe);
+  --color-teal-50: light-dark(#f0fdfa, #0f3236); --color-teal-700: light-dark(#0f766e, #99f6e4);
+  --color-amber-50: light-dark(#fffbeb, #3a2a0c); --color-amber-800: light-dark(#92400e, #fde68a);
+  --color-rose-50: light-dark(#fff1f2, #3d1625); --color-rose-700: light-dark(#be123c, #fda4af);
+  --color-green-100: light-dark(#dcfce7, #123822); --color-green-800: light-dark(#166534, #bbf7d0);
+  --color-red-50: light-dark(#fef2f2, #3b1518); --color-red-200: light-dark(#fecaca, #7f2a30);
+  --color-red-700: light-dark(#b91c1c, #fca5a5);
+
+  /* Chart series keep their own colours whatever the accent. */
+  --chart-1: light-dark(#2563eb, #3b82f6);
+  --chart-2: #ea580c;
+}
+
+/* "white" also means text on coloured buttons, so only surfaces are swapped. */
+.bg-white { background-color: var(--surface); }
+/* The sidebar is navy in both modes and keeps its light text. */
+.sidebar { --color-slate-300: #cbd5e1; --color-slate-400: #94a3b8; }
