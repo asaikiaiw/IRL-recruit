@@ -7,10 +7,11 @@ const code = "'LD-' || lpad(l.lead_no::text, 5, '0')";
 export async function getLeads(tx: Tx, id?: string) {
   const { rows } = await tx.query<Lead>(`
     select l.id, ${code} as code, l.candidate_name, l.email, l.phone, l.location, l.city, l.state, l.custom_fields,
-      l.status, coalesce(o.stage, 'open') as stage, l.source, l.job_role, l.reason, l.follow_up_date::text, l.created_at, l.updated_at, u.name as uploaded_by_name,
+      l.status, coalesce(o.stage, 'open') as stage, l.source, l.job_role, coalesce(rs.shift, l.shift) as shift, (rs.shift is not null) as shift_fixed, l.reason, l.follow_up_date::text, l.created_at, l.updated_at, u.name as uploaded_by_name,
       a.recruiter_id, r.name as recruiter_name, a.assigned_at
     from leads l
     left join field_options o on o.field = 'calling_status' and o.value = l.status
+    left join role_shifts rs on lower(rs.role) = lower(l.job_role)
     left join lead_assignments a on a.lead_id = l.id and a.assignment_status = 'active'
     left join directory() r on r.id = a.recruiter_id
     left join directory() u on u.id = l.uploaded_by
@@ -20,10 +21,12 @@ export async function getLeads(tx: Tx, id?: string) {
 }
 
 export async function getOptions(tx: Tx): Promise<Options> {
-  const { rows } = await tx.query<{ field: keyof Options; value: string; stage: string | null }>(
+  const { rows } = await tx.query<{ field: string; value: string; stage: string | null }>(
     "select field, value, stage from field_options order by field, position, value");
-  const of = (field: keyof Options) => rows.filter((r) => r.field === field);
+  const of = (field: string) => rows.filter((r) => r.field === field);
+  const shifts = (await tx.query<{ role: string; shift: string }>("select role, shift from role_shifts")).rows;
   return {
+    reason: of("reason").map((r) => r.value), shift: of("shift").map((r) => r.value), role_shifts: Object.fromEntries(shifts.map((s) => [s.role, s.shift])),
     calling_status: of("calling_status").map((r) => ({ value: r.value, stage: r.stage as Options["calling_status"][number]["stage"] })),
     source: of("source").map((r) => r.value), role: of("role").map((r) => r.value), location: of("location").map((r) => r.value),
   };

@@ -132,6 +132,31 @@ export async function removeStatus(value: string, moveTo = "") {
   return act(async (me) => { await call(me.id, "select remove_status($1,$2)", [value, moveTo]); });
 }
 
+export async function addRole(value: string, shift = "") {
+  return act(async (me) => { await call(me.id, "select add_role($1,$2)", [value, shift]); });
+}
+export async function renameRole(oldName: string, newName: string) {
+  return act(async (me) => { await call(me.id, "select rename_role($1,$2)", [oldName, newName]); });
+}
+export async function removeRole(value: string, moveTo = "") {
+  return act(async (me) => { await call(me.id, "select remove_role($1,$2)", [value, moveTo]); });
+}
+export async function setRoleShift(role: string, shift: string) {
+  return act(async (me) => { await call(me.id, "select set_role_shift($1,$2)", [role, shift]); });
+}
+export async function addReason(value: string) {
+  return act(async (me) => { await call(me.id, "select add_reason($1)", [value]); });
+}
+export async function removeReason(value: string) {
+  return act(async (me) => { await call(me.id, "select remove_reason($1)", [value]); });
+}
+export async function addShift(value: string) {
+  return act(async (me) => { await call(me.id, "select add_shift($1)", [value]); });
+}
+export async function removeShift(value: string) {
+  return act(async (me) => { await call(me.id, "select remove_shift($1)", [value]); });
+}
+
 export async function saveSettings(org: string, adminsCanUpload: boolean) {
   return act(async (me) => { await call(me.id, "select save_settings($1,$2)", [org, adminsCanUpload]); });
 }
@@ -180,6 +205,10 @@ export async function updateLeadStatus(leadId: string, u: LeadUpdate) {
     await call(me.id, "select update_lead_status($1,$2,$3,$4,$5,$6,$7,$8,$9)",
       [leadId, u.status, u.feedback, u.outcome || null, u.followUp || null, u.reason, u.source, u.jobRole, u.location]);
   });
+}
+
+export async function setLeadShift(leadId: string, shift: string) {
+  return act(async (me) => { await call(me.id, "select set_lead_shift($1,$2)", [leadId, shift]); });
 }
 
 export async function saveStatusStages(stages: Record<string, string>) {

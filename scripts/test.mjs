@@ -189,6 +189,59 @@ await test("admins and super admin manage calling statuses; recruiters cannot", 
   await q(sup, "select remove_status('Contacted')");
   assert.equal(await count("New"), blank + contacted);
 });
+await test("roles and shifts: admins manage them, a lead's shift follows its role, recruiters cannot", async () => {
+  await q(admin, "select add_shift('Day')");
+  await q(sup, "select add_shift('Night')");
+  await denied(admin, "select add_shift('day')", [], /already exists/);
+  await denied(niv, "select add_shift('Evening')", [], /permission/);
+  await denied(niv, "select set_role_shift('Tester','Day')", [], /permission/);
+  await denied(niv, "select add_role('Hacker')", [], /permission/);
+  await denied(niv, "select remove_role('Tester')", [], /permission/);
+  await q(admin, "select add_role('Cook','Night')");
+  await denied(admin, "select add_role('cook')", [], /already exists/);
+  await denied(admin, "select set_role_shift('Cook','Dawn')", [], /from the list/);
+  const shiftOf = async (u, role) => (await q(u, "select rs.shift from role_shifts rs where rs.role = $1", [role]))[0]?.shift;
+  assert.equal(await shiftOf(niv, "Cook"), "Night"); // everyone can read it
+  const { role } = (await q(sup, "select o.value as role from field_options o where o.field = 'role' and exists (select 1 from leads where job_role = o.value) limit 1"))[0];
+  await q(admin, "select set_role_shift($1,'Day')", [role]);
+  const seen = await q(sup, "select count(*)::int n from leads l join role_shifts rs on lower(rs.role) = lower(l.job_role) where l.job_role = $1 and rs.shift = 'Day'", [role]);
+  assert.ok(seen[0].n > 0);
+  await q(sup, "select rename_role($1,'Renamed Role')", [role]);
+  assert.equal(await shiftOf(sup, "Renamed Role"), "Day");
+  assert.equal((await q(sup, "select count(*)::int n from leads where job_role = $1", [role]))[0].n, 0);
+  await q(admin, "select remove_shift('Day')");
+  assert.equal(await shiftOf(sup, "Renamed Role"), undefined);
+  const had = (await q(sup, "select count(*)::int n from leads where job_role = 'Renamed Role'"))[0].n;
+  await q(admin, "select remove_role('Renamed Role', 'Cook')");
+  assert.equal((await q(sup, "select count(*)::int n from leads where job_role = 'Cook'"))[0].n, had);
+  await q(admin, "select remove_role('Cook')");
+});
+await test("reasons: admins manage the list; recruiters must choose from it", async () => {
+  await denied(niv, "select add_reason('x')", [], /permission/);
+  await q(admin, "select add_reason('Salary too low')");
+  await denied(sup, "select add_reason('salary too low')", [], /already exists/);
+  const [mine] = await q(niv, "select l.id from leads l where not exists (select 1 from field_options where field = 'calling_status' and value = l.status and stage = 'closed') limit 1");
+  await denied(niv, "select update_lead_status($1,'Interested','n',null,null,'Made up reason')", [mine.id], /from the list/);
+  await q(niv, "select update_lead_status($1,'Interested','n',null,null,'Salary too low')", [mine.id]);
+  assert.equal((await q(niv, "select reason from leads where id = $1", [mine.id]))[0].reason, "Salary too low");
+  await denied(niv, "select remove_reason('Salary too low')", [], /permission/);
+  await q(sup, "select remove_reason('Salary too low')");
+  await q(niv, "select update_lead_status($1,'Interested','again',null,null,'Salary too low')", [mine.id]); // unchanged value is kept
+});
+await test("a recruiter picks a lead's shift only when its role has no fixed shift", async () => {
+  await q(admin, "select add_shift('Evening')");
+  const [lead] = await q(niv, "select id, job_role from leads where job_role is not null limit 1");
+  await q(admin, "select add_role($1)", [lead.job_role]).catch(() => {}); // already in the list is fine
+  await q(admin, "select set_role_shift($1,'Evening')", [lead.job_role]);
+  await denied(niv, "select set_lead_shift($1,'Evening')", [lead.id], /fixed/);
+  await q(admin, "select set_role_shift($1,null)", [lead.job_role]);
+  await q(niv, "select set_lead_shift($1,'Evening')", [lead.id]);
+  assert.equal((await q(niv, "select shift from leads where id = $1", [lead.id]))[0].shift, "Evening");
+  await denied(niv, "select set_lead_shift($1,'Nope')", [lead.id], /from the list/);
+  await denied(admin, "select set_lead_shift($1,'Evening')", [lead.id], /permission/);
+  const [other] = await q(rahul, "select id from leads limit 1");
+  await denied(niv, "select set_lead_shift($1,'Evening')", [other.id], /not assigned/);
+});
 await test("a profile photo must be a small JPEG and only sets your own", async () => {
   await q(niv, "select set_my_avatar($1)", ["data:image/jpeg;base64,abcd"]);
   assert.equal((await q(niv, "select avatar from profiles"))[0].avatar, "data:image/jpeg;base64,abcd");

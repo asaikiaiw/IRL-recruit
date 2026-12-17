@@ -61,12 +61,12 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   );
 }
 
-export type Column<T> = { label: string; value: (r: T) => string | number | Date | null; render?: (r: T) => ReactNode };
+export type Column<T> = { label: string; nowrap?: boolean; breakAnywhere?: boolean; value: (r: T) => string | number | Date | null; render?: (r: T) => ReactNode };
 export type Filter<T> = { label: string; value: (r: T) => string };
 
 // Search, filter, sort, paginate and (optionally) select rows.
-export function DataTable<T>({ rows, columns, rowKey, filters = [], search = true, selected, onSelect, toolbar, pageSize = 10, empty = "Nothing to show yet." }: {
-  rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; filters?: Filter<T>[]; search?: boolean;
+export function DataTable<T>({ rows, columns, rowKey, filters = [], search = true, selected, onSelect, toolbar, pageSize = 10, empty = "Nothing to show yet.", fit = false }: {
+  rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; filters?: Filter<T>[]; search?: boolean; fit?: boolean; // fit: wrap text instead of scrolling sideways
   selected?: Set<string>; onSelect?: (s: Set<string>) => void; toolbar?: ReactNode; pageSize?: number; empty?: string;
 }) {
   const [query, setQuery] = useState("");
@@ -116,13 +116,13 @@ export function DataTable<T>({ rows, columns, rowKey, filters = [], search = tru
         ))}
         <div className="ml-auto flex flex-wrap items-center gap-2">{toolbar}</div>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-left text-sm">
+      <div className={`${fit ? "overflow-hidden" : "overflow-x-auto"} rounded-lg border border-slate-200`}>
+        <table className={`w-full text-left ${fit ? "text-xs" : "text-sm"}`}>
           <thead className="bg-slate-50 text-xs text-slate-500">
             <tr>
               {onSelect && <th className="w-8 px-3 py-2"><input type="checkbox" aria-label="Select all" checked={allSelected} onChange={(e) => toggle(shown.map(rowKey), e.target.checked)} /></th>}
               {columns.map((c, i) => (
-                <th key={c.label} className="whitespace-nowrap px-3 py-2 font-semibold" aria-sort={sort?.i === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+                <th key={c.label} className={`${fit ? "px-1.5 align-top" : "whitespace-nowrap px-3"} py-2 font-semibold`} aria-sort={sort?.i === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
                   {c.label && <button className="inline-flex items-center gap-1" onClick={() => setSort({ i, dir: sort?.i === i && sort.dir === 1 ? -1 : 1 })}>
                     {c.label}{sort?.i === i && (sort.dir === 1 ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
                   </button>}
@@ -134,7 +134,7 @@ export function DataTable<T>({ rows, columns, rowKey, filters = [], search = tru
             {slice.map((r) => (
               <tr key={rowKey(r)} className="hover:bg-slate-50">
                 {onSelect && <td className="px-3 py-2"><input type="checkbox" aria-label="Select row" checked={selected?.has(rowKey(r)) ?? false} onChange={(e) => toggle([rowKey(r)], e.target.checked)} /></td>}
-                {columns.map((c) => <td key={c.label} className="whitespace-nowrap px-3 py-2">{c.render ? c.render(r) : String(c.value(r) ?? "—")}</td>)}
+                {columns.map((c) => <td key={c.label} className={fit && !c.nowrap ? `px-1.5 py-2 [&_span]:!whitespace-normal ${c.breakAnywhere ? "[overflow-wrap:anywhere]" : "break-words"}` : fit ? "whitespace-nowrap px-1.5 py-2" : "whitespace-nowrap px-3 py-2"}>{c.render ? c.render(r) : String(c.value(r) ?? "—")}</td>)}
               </tr>
             ))}
           </tbody>

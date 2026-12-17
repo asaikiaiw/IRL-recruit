@@ -52,7 +52,14 @@ export function StatusForm({ lead, options }: { lead: Lead; options: Options }) 
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => updateLeadStatus(lead.id, form), "Lead updated.", () => set({ feedback: "", outcome: "" })); }}>
       <Choice label="Calling Status" required value={form.status} list={options.calling_status.map((o) => o.value)} onChange={(status) => set({ status })} />
-      <Field label={`Reason if NO${stage === "closed" ? " (required)" : ""}`}><Input required={stage === "closed"} maxLength={300} value={form.reason} onChange={(e) => set({ reason: e.target.value })} /></Field>
+      <Field label={`Reason if NO${stage === "closed" ? " (required)" : ""}`}>
+        {options.reason.length ? (
+          <Select required={stage === "closed"} value={form.reason} onChange={(e) => set({ reason: e.target.value })}>
+            <option value="">—</option>
+            {[...new Set([...(form.reason ? [form.reason] : []), ...options.reason])].map((v) => <option key={v}>{v}</option>)}
+          </Select>
+        ) : <Input required={stage === "closed"} maxLength={300} value={form.reason} onChange={(e) => set({ reason: e.target.value })} />}
+      </Field>
       <Choice label="Source" value={form.source} list={options.source} onChange={(source) => set({ source })} />
       <Choice label="Role" value={form.jobRole} list={options.role} onChange={(jobRole) => set({ jobRole })} />
       <Choice label="Hiring Location" value={form.location} list={options.location} onChange={(location) => set({ location })} />

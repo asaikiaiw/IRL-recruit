@@ -9,6 +9,10 @@
 `npm run dev` for development, `npm test` for the database permission tests,
 `npm run reset` (with the app stopped) to restore the demo data.
 
+To let other devices on the same network open the app, use `npm run start:lan` instead of `npm start`,
+allow TCP 3000 through the firewall, and share `http://<this computer's IP>:3000`. Read the warning under
+Demo accounts first.
+
 ## Demo accounts
 
 Sign in with the email only. There is **no password**: anyone who can open the app can sign in as any user,
@@ -38,7 +42,9 @@ Candidate Name, Phone No. and Hiring Location are required. Date Added is set to
 
 Upload **.xlsx** (in Google Sheets: File, Download, Microsoft Excel) so that the dropdown lists for Source, Role,
 Hiring Location and Calling Status are read. Each upload replaces the Source, Role and Location lists. Admins and the
-Super Admin manage Calling Statuses, and what each one means, under Calling Status; uploads only add to that list.
+Super Admin manage Calling Statuses (and what each one means), Roles and Shifts under Control Central; uploads only add to the status list.
+
+Shift is shown after Role in the lead table. It is not in the sheet: each Role has one fixed shift, chosen in Control Central, so a lead's shift follows its role.
 
 ## Permission rules
 

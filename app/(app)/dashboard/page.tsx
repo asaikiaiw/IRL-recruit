@@ -7,6 +7,8 @@ import { isOpen, statusList, recruitersIn } from "@/lib/types";
 import { Bars } from "@/components/charts";
 import { FollowUps, RecentLogs, Timeline } from "@/components/lists";
 import { PerfTable } from "@/components/tables";
+import { RoleTable } from "@/components/roles";
+import { roleStats } from "@/lib/roles";
 import { Card, PageHeader } from "@/components/ui";
 import { DashboardTiles } from "@/components/tiles";
 import { recruiterTiles, staffTiles } from "@/lib/tiles";
@@ -48,6 +50,7 @@ export default async function Dashboard() {
   const recruiters = recruitersIn(users);
   const assigned = leads.filter((l) => l.recruiter_id).length;
   const perf = performance(recruiters, leads, activities);
+  const roles = roleStats(leads);
   const byLocation = count(leads, (l) => l.location).map(({ name }) => {
     const here = leads.filter((l) => l.location === name);
     return { name, assigned: here.filter((l) => l.recruiter_id).length, unassigned: here.filter((l) => !l.recruiter_id).length };
@@ -60,6 +63,9 @@ export default async function Dashboard() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Leads by location"><Bars data={byLocation} series={[["assigned", "Assigned"], ["unassigned", "Unassigned"]]} stacked /></Card>
         <Card title="Leads by status"><Bars data={byStatus} /></Card>
+        <Card title="Leads by role"><Bars data={roles.map((r) => ({ name: r.role, value: r.total }))} /></Card>
+        <Card title="Role-wise conversion %"><Bars data={roles.map((r) => ({ name: r.role, value: r.rate }))} /></Card>
+        <Card title="Role-wise analytics" className="lg:col-span-2"><RoleTable rows={roles} /></Card>
         <Card title="Recruiter-wise lead distribution"><Bars data={perf.map((p) => ({ name: p.name, value: p.assigned }))} /></Card>
         <Card title={isSuper ? "Recent activities" : "Recent recruiter activities"}>
           <RecentLogs logs={logs.filter((l) => isSuper || l.user_role === "recruiter").slice(0, 6)} />

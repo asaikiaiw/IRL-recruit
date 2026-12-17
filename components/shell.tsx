@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BarChart3, Bell, CalendarClock, ClipboardList, FileText, History, LayoutDashboard, ListChecks, LogOut, Menu, Palette, Settings, Shuffle, Upload, User, Users, X } from "lucide-react";
+import { BarChart3, Bell, CalendarClock, ClipboardList, FileText, History, LayoutDashboard, LogOut, Menu, Palette, Settings, Shuffle, SlidersHorizontal, Upload, User, Users, X } from "lucide-react";
 import { logout, switchRole } from "@/app/actions";
 import { ThemeOptions } from "./theme";
 import { Avatar } from "./avatar";
@@ -11,7 +11,7 @@ import { ROLE_LABEL, type Role, type SessionUser } from "@/lib/types";
 type Item = [string, string, typeof Bell];
 const manage = (users: string, perf: string, reports: string): Item[] => [
   ["/dashboard", "Dashboard", LayoutDashboard], ["/users", users, Users], ["/leads", "Lead Management", ClipboardList],
-  ["/upload", "Upload Leads", Upload], ["/assignment", "Lead Assignment", Shuffle], ["/statuses", "Calling Status", ListChecks], ["/performance", perf, BarChart3],
+  ["/upload", "Upload Leads", Upload], ["/assignment", "Lead Assignment", Shuffle], ["/control", "Control Central", SlidersHorizontal], ["/performance", perf, BarChart3],
   ["/reports", reports, FileText], ["/activity", "Activity Logs", History],
 ];
 const NAV: Record<Role, Item[]> = {

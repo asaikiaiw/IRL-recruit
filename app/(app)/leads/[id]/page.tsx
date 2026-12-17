@@ -23,7 +23,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const info: [string, string | null][] = [
     ["Date Added", fmtDate(lead.created_at)], ["Source", lead.source], ["Candidate Name", lead.candidate_name],
     ["Phone No.", lead.phone], ["Email ID", lead.email], ["Hiring Location", lead.location], ["Role", lead.job_role],
-    ["Calling Status", lead.status === "New" ? null : lead.status], ["Reason if NO", lead.reason],
+    ["Shift", lead.shift], ["Calling Status", lead.status === "New" ? null : lead.status], ["Reason if NO", lead.reason],
     ["Assigned To", lead.recruiter_name ?? "Unassigned"], ["Assignment Date", fmtDate(lead.assigned_at)],
     ...(isRecruiter ? [] : [["Uploaded By", lead.uploaded_by_name] as [string, string | null]]),
     ["Next Follow-up", fmtDate(lead.follow_up_date)], ["Last Updated", fmtDateTime(lead.updated_at)],

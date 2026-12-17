@@ -14,7 +14,8 @@ export type Stage = keyof typeof STAGES;
 export const isOpen = (stage: Stage) => stage !== "closed" && stage !== "converted";
 export const isContacted = (status: string) => status !== "New" && status !== "Not Contacted";
 
-export type Options = { calling_status: { value: string; stage: Stage }[]; source: string[]; role: string[]; location: string[] };
+export type Options = { calling_status: { value: string; stage: Stage }[]; source: string[]; role: string[]; location: string[];
+  reason: string[]; shift: string[]; role_shifts: Record<string, string> };
 // Every status to chart or tabulate: New, the sheet's list, then any older value still on a lead.
 export const statusList = (options: Options, leads: { status: string }[]) =>
   [...new Set(["New", ...options.calling_status.map((o) => o.value), ...leads.map((l) => l.status)])];
@@ -31,7 +32,7 @@ export type User = SessionUser & {
 export type Lead = {
   id: string; code: string; candidate_name: string; email: string | null; phone: string; location: string;
   city: string | null; state: string | null; custom_fields: Record<string, string>; status: string; stage: Stage;
-  source: string | null; job_role: string | null; reason: string | null;
+  source: string | null; job_role: string | null; shift: string | null; shift_fixed: boolean; reason: string | null;
   follow_up_date: string | null; created_at: Date; updated_at: Date; uploaded_by_name: string | null;
   recruiter_id: string | null; recruiter_name: string | null; assigned_at: Date | null;
 };
