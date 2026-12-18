@@ -300,4 +300,18 @@ await test("editing a lead validates the phone, the email, and the dropdown list
   await denied(admin, "select update_lead_details($1,$2,$3,$4,$5,$6,$7,$8,$9)",
     [a.id, "Name", null, "9000000333", null, null, "Nowhereville", null, null], /from the list/);
 });
+await test("an upload takes Date Added from the sheet; a recruiter edits the email of their own lead", async () => {
+  const rows = [["2025-03-14", 960], ["14/03/2025", 961], ["not a date", 962], ["", 963]].map(([d, n]) => ({ ...candidate(n, "Pune"), date_added: d }));
+  await q(admin, "select import_leads('d.xlsx', $1::jsonb)", [JSON.stringify(rows)]);
+  const got = await q(admin, "select id, phone, created_at::date::text d from leads where phone = any($1) order by phone", [rows.map((r) => r.phone)]);
+  const today = new Date().toLocaleDateString("en-CA");
+  assert.deepEqual(got.map((g) => g.d), ["2025-03-14", "2025-03-14", today, today]);
+
+  await q(admin, "select assign_leads($1::jsonb)", [JSON.stringify([{ lead_id: got[0].id, recruiter_id: niv }])]);
+  await q(niv, "select set_lead_email($1, ' New.Person@Example.com ')", [got[0].id]);
+  assert.equal((await q(niv, "select email from leads where id=$1", [got[0].id]))[0].email, "new.person@example.com");
+  await denied(niv, "select set_lead_email($1, 'nope')", [got[0].id], /valid email/);
+  await denied(niv, "select set_lead_email($1, 'x@y.com')", [got[1].id], /not assigned to you/);
+  await denied(admin, "select set_lead_email($1, 'x@y.com')", [got[0].id], /permission|role/i);
+});
 console.log(`\n${passed} tests passed`);

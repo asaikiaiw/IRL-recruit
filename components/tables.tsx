@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Download } from "lucide-react";
-import { DataTable, Modal, useAction, type Column } from "./client";
+import { DataTable, Modal, useAction, useToast, type Column } from "./client";
 import { Badge, Button, Field, Input, Select } from "./ui";
-import { assignLeads, reassignLeads, setLeadShift, updateLeadStatus } from "@/app/actions";
+import { assignLeads, reassignLeads, setLeadEmail, setLeadShift, updateLeadStatus } from "@/app/actions";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { ROLE_LABEL, type Assignment, type Lead, type Log, type Options, type User } from "@/lib/types";
 
@@ -21,6 +21,22 @@ export const ExportButton = ({ file, sheets }: { file: string; sheets: Record<st
 const leadLink = (id: string, text: string) => <Link href={`/leads/${id}`} className="font-medium text-blue-700 hover:underline">{text}</Link>;
 
 // team: ids of the recruiters whose leads this user may move.
+// A recruiter edits the email in the cell; it is saved when they click away.
+function EmailCell({ lead }: { lead: Lead }) {
+  const [value, setValue] = useState(lead.email ?? "");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  async function save() {
+    if (value.trim().toLowerCase() === (lead.email ?? "")) return;
+    setBusy(true);
+    const r = await setLeadEmail(lead.id, value);
+    setBusy(false);
+    if (!r.ok) { toast(r.error, true); setValue(lead.email ?? ""); } else toast("Email saved.");
+  }
+  return <Input type="email" aria-label={`Email ID for ${lead.code}`} className="!px-1 !py-1 !text-xs" value={value} disabled={busy} placeholder="Add email"
+    onChange={(e) => setValue(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
+}
+
 // Recruiters change a lead's status straight from the row. A status that needs a follow-up date or a reason asks for it first.
 export function LeadsTable({ leads, options, recruiters = [], team = [], mine }: { leads: Lead[]; options?: Options; recruiters?: User[]; team?: string[]; mine?: boolean }) {
   const [quick, setQuick] = useState<{ lead: Lead; status: string; stage?: string } | null>(null);
@@ -42,7 +58,7 @@ export function LeadsTable({ leads, options, recruiters = [], team = [], mine }:
     { label: "Source", value: (l) => l.source },
     { label: "Candidate Name", value: (l) => l.candidate_name, render: (l) => leadLink(l.id, l.candidate_name) },
     { label: "Phone No.", breakAnywhere: true, value: (l) => l.phone },
-    { label: "Email ID", breakAnywhere: true, value: (l) => l.email },
+    { label: "Email ID", breakAnywhere: true, value: (l) => l.email, render: mine && options ? (l) => <EmailCell key={l.id + (l.email ?? "")} lead={l} /> : undefined },
     { label: "Hiring Location", value: (l) => l.location },
     { label: "Role", value: (l) => l.job_role },
     { label: "Shift", value: (l) => l.shift, render: !mine || !options ? undefined : (l) => l.shift_fixed ? (l.shift ?? "—") : (
