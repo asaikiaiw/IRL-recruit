@@ -10,16 +10,14 @@ const stageOptions = Object.entries(STAGES).map(([k, v]) => <option key={k} valu
 
 export function StatusManager({ statuses, used }: { statuses: Options["calling_status"]; used: Record<string, number> }) {
   const [value, setValue] = useState("");
-  const [stage, setStage] = useState("open");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState("");
   const { run, pending } = useAction();
   return (
     <div className="max-w-2xl space-y-4">
       <Card title="Add a calling status">
-        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); run(() => addStatus(value, stage), "Status added.", () => { setValue(""); setStage("open"); }); }}>
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); run(() => addStatus(value, "open"), "Status added.", () => setValue("")); }}>
           <div className="min-w-48 flex-1"><Field label="Status name"><Input required maxLength={60} value={value} onChange={(e) => setValue(e.target.value)} /></Field></div>
-          <div className="w-52"><Field label="What it means"><Select value={stage} onChange={(e) => setStage(e.target.value)}>{stageOptions}</Select></Field></div>
           <Button type="submit" disabled={pending}>Add status</Button>
         </form>
       </Card>

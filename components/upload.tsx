@@ -8,18 +8,17 @@ import { checkImport, importLeads, type RowCheck } from "@/app/actions";
 import { readDropdowns } from "@/lib/dropdowns";
 
 const FIELDS: [key: string, label: string, required: boolean, guess: RegExp][] = [
+  ["date_added", "Date Added", false, /date/i],
   ["source", "Source", false, /source/i],
   ["candidate_name", "Candidate Name", true, /^(candidate|full|applicant|lead)?[ _-]*name$|candidate/i],
   ["phone", "Phone No.", true, /phone|mobile|contact/i],
   ["email", "Email ID", false, /e-?mail/i],
   ["location", "Hiring Location", true, /location/i],
   ["job_role", "Role", false, /^(job )?(role|position|profile)/i],
-  ["calling_status", "Calling Status", false, /calling|call status|^status$/i],
-  ["reason", "Reason if NO", false, /reason/i],
 ];
 // Fields whose dropdown in the sheet becomes the dropdown in the app.
 const LISTS = { source: "source", location: "location", job_role: "role", calling_status: "calling_status" } as const;
-// "Date Added" is the day of upload, so a column with that name is not imported.
+// A "Date Added" column that is not mapped is not kept as extra lead information.
 const IGNORED = /^date added$/i;
 type Sheet = { file: string; headers: string[]; rows: string[][]; lists: Record<number, string[]> };
 
@@ -125,7 +124,7 @@ export function UploadClient() {
                 </label>
               ))}
             </div>
-            <p className="mt-3 text-xs text-slate-500">Date Added is set to the day of upload. Other columns you do not map are kept as additional lead information.</p>
+            <p className="mt-3 text-xs text-slate-500">Date Added is taken from the sheet; if it is blank or unreadable, the day of upload is used. Calling Status and Reason if NO are set by recruiters, not the sheet. Other columns you do not map are kept as additional lead information.</p>
           </Card>
           <Card title="Dropdowns found in this sheet">
             {!Object.keys(dropdowns()).length

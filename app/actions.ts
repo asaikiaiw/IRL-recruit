@@ -273,6 +273,10 @@ export async function updateLeadDetails(leadId: string, d: LeadDetails) {
   });
 }
 
+export async function setLeadEmail(leadId: string, email: string) {
+  return act(async (me) => { await call(me.id, "select set_lead_email($1,$2)", [leadId, email]); });
+}
+
 export async function setLeadShift(leadId: string, shift: string) {
   return act(async (me) => { await call(me.id, "select set_lead_shift($1,$2)", [leadId, shift]); });
 }
