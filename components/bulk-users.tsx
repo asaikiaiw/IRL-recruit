@@ -57,8 +57,20 @@ export function BulkAdd({ users, roles, onClose }: { users: User[]; roles: Role[
       {results ? (
         <div className="space-y-3">
           <p className="text-sm font-medium">{results.filter((r) => !r.error).length} added, {results.filter((r) => r.error).length} not added.</p>
+          {results.some((r) => r.tempPassword) && <p className="text-xs text-slate-500">Each person's temporary password is shown once below. Copy and share it with them directly.</p>}
           <ul className="max-h-72 divide-y divide-slate-100 overflow-auto text-sm">
-            {results.map((r) => <li key={r.email} className="flex justify-between gap-3 py-1.5"><span className="break-all">{r.name} · {r.email}</span>{r.error ? <span className="text-red-600">{r.error}</span> : <Badge>active</Badge>}</li>)}
+            {results.map((r) => (
+              <li key={r.email} className="flex items-center justify-between gap-3 py-1.5">
+                <span className="break-all">{r.name} · {r.email}</span>
+                {r.error ? <span className="text-red-600">{r.error}</span> : (
+                  <span className="flex items-center gap-2">
+                    <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{r.tempPassword}</code>
+                    <Button variant="secondary" className="!px-2 !py-1 !text-xs" onClick={() => { navigator.clipboard.writeText(r.tempPassword ?? ""); toast("Copied."); }}>Copy</Button>
+                    <Badge>active</Badge>
+                  </span>
+                )}
+              </li>
+            ))}
           </ul>
           <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => { setResults(null); setText(""); }}>Add more</Button><Button onClick={onClose}>Done</Button></div>
         </div>

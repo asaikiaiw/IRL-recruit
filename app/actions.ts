@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { activeRole, getDb, ROLE_COOKIE, runAs } from "@/lib/db";
-import { COOKIE, createSession, hashToken, requireUser } from "@/lib/auth";
+import { COOKIE, createSession, hashToken, isHttps, requireUser } from "@/lib/auth";
 import { becomeUser, insertAuthUser } from "@/lib/setup.mjs";
+import { hashPassword, verifyPassword, randomPassword, MAX_ATTEMPTS, LOCK_MINUTES } from "@/lib/password.mjs";
 import type { Result, Role, SessionUser } from "@/lib/types";
 
 // Server actions are public endpoints: each one identifies the caller from the session,
@@ -33,23 +34,69 @@ async function act<T>(fn: (user: SessionUser) => Promise<T>): Promise<Result<T>>
 const call = <T = unknown>(userId: string, sql: string, params: unknown[]) =>
   runAs(userId, async (tx) => (await tx.query<{ r: T }>(sql, params)).rows[0]?.r);
 
-// Prototype sign-in: knowing an account's email is enough. Do not expose this app to a network.
-export async function login(email: string): Promise<Result> {
+export async function login(email: string, password: string): Promise<Result> {
   const db = await getDb();
-  const { rows } = await db.query<{ id: string; status: string }>(
-    "select id, status from profiles where email = $1", [email.trim().toLowerCase()]);
+  const { rows } = await db.query<{
+    id: string; status: string; password_hash: string; failed_attempts: number; locked_until: string | null;
+  }>(
+    `select p.id, p.status, u.password_hash, u.failed_attempts, u.locked_until
+     from profiles p join auth.users u on u.id = p.id where p.email = $1`, [email.trim().toLowerCase()]);
   const u = rows[0];
-  if (!u) return { ok: false, error: "No account uses that email." };
+  const wrong = { ok: false, error: "Incorrect email or password." } as const;
+  if (!u) return wrong;
   if (u.status !== "active") return { ok: false, error: "This account is deactivated. Contact your administrator." };
+  if (u.locked_until && new Date(u.locked_until) > new Date()) {
+    const mins = Math.ceil((new Date(u.locked_until).getTime() - Date.now()) / 60000);
+    return { ok: false, error: `Too many attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.` };
+  }
+  if (!verifyPassword(password, u.password_hash)) {
+    const attempts = u.failed_attempts + 1;
+    const locked = attempts >= MAX_ATTEMPTS;
+    await db.query("update auth.users set failed_attempts = $2, locked_until = $3 where id = $1", [
+      u.id, locked ? 0 : attempts, locked ? new Date(Date.now() + LOCK_MINUTES * 60000) : null,
+    ]);
+    return locked ? { ok: false, error: `Too many attempts. Try again in ${LOCK_MINUTES} minutes.` } : wrong;
+  }
+  await db.query("update auth.users set failed_attempts = 0, locked_until = null where id = $1", [u.id]);
   await db.query("update profiles set last_login = now() where id = $1", [u.id]);
   (await cookies()).delete(ROLE_COOKIE); // start in the main role
   await createSession(u.id);
   return { ok: true };
 }
 
+export async function changePassword(current: string, next: string): Promise<Result> {
+  const me = await requireUser();
+  if (next.length < 8) return { ok: false, error: "New password must be at least 8 characters." };
+  const db = await getDb();
+  const { rows } = await db.query<{ password_hash: string }>("select password_hash from auth.users where id = $1", [me.id]);
+  if (!rows[0] || !verifyPassword(current, rows[0].password_hash)) return { ok: false, error: "Current password is incorrect." };
+  await db.query("update auth.users set password_hash = $2 where id = $1", [me.id, hashPassword(next)]);
+  return { ok: true };
+}
+
+// Admin/Super Admin only: issues a fresh temporary password for someone who is locked out or forgot theirs.
+// Shown once in the UI; there is no email sending in this local prototype, so it has to be handed over directly.
+export async function resetUserPassword(userId: string): Promise<Result<string>> {
+  return act(async (me) => {
+    const fail = (m: string) => { throw Object.assign(new Error(m), { code: "P0001" }); };
+    if (me.role !== "admin" && me.role !== "super_admin") fail("Not allowed.");
+    const db = await getDb();
+    const { rows } = await db.query<{ role: Role; extra_role: Role | null }>(
+      "select role, extra_role from profiles where id = $1", [userId]);
+    const target = rows[0];
+    if (!target) fail("Account not found.");
+    const isAdminish = [target.role, target.extra_role].includes("admin") || [target.role, target.extra_role].includes("super_admin");
+    if (me.role !== "super_admin" && isAdminish) fail("You cannot reset this account's password.");
+    const temp = randomPassword();
+    await db.query("update auth.users set password_hash = $2, failed_attempts = 0, locked_until = null where id = $1",
+      [userId, hashPassword(temp)]);
+    return temp;
+  });
+}
+
 export async function switchRole(role: Role) {
   const user = await requireUser();
-  if (user.roles.includes(role)) (await cookies()).set(ROLE_COOKIE, role, { httpOnly: true, sameSite: "lax", path: "/" });
+  if (user.roles.includes(role)) (await cookies()).set(ROLE_COOKIE, role, { httpOnly: true, sameSite: "lax", secure: await isHttps(), path: "/" });
   revalidatePath("/", "layout");
   redirect("/dashboard");
 }
@@ -64,7 +111,8 @@ export async function logout() {
 
 export type UserInput = { id?: string; name: string; email: string; phone: string; role: Role; extra_role: Role | "" };
 
-export async function saveUser(u: UserInput) {
+// Returns the new account's one-time temporary password (null when editing an existing account).
+export async function saveUser(u: UserInput): Promise<Result<string | null>> {
   return act(async (me) => {
     const fail = (m: string) => { throw Object.assign(new Error(m), { code: "P0001" }); };
     if (!u.name.trim()) fail("Name is required.");
@@ -72,22 +120,25 @@ export async function saveUser(u: UserInput) {
     const args = [u.name, u.email, u.phone, u.role, u.extra_role || null];
     if (u.id) {
       await call(me.id, "select update_user($1,$2,$3,$4,$5,$6)", [u.id, ...args]);
-      return;
+      return null;
     }
-    await createAccount(me, await activeRole(), args);
+    return createAccount(me, await activeRole(), args);
   });
 }
 
+// Creates the account with a random temporary password and returns it, so the admin can hand it over.
 async function createAccount(me: SessionUser, chosen: string | undefined, args: (string | null)[]) {
   const id = randomUUID();
+  const temp = randomPassword();
   await (await getDb()).transaction(async (tx) => {
-    await insertAuthUser(tx, id, args[1]!);
+    await insertAuthUser(tx, id, args[1]!, temp);
     await becomeUser(tx, me.id, chosen); // if create_user refuses, the auth row is rolled back too
     await tx.query("select create_user($1,$2,$3,$4,$5,$6)", [id, ...args]);
   });
+  return temp;
 }
 
-export type BulkResult = { name: string; email: string; error: string | null };
+export type BulkResult = { name: string; email: string; error: string | null; tempPassword: string | null };
 
 // Each person is added separately, so one bad row does not stop the rest.
 export async function bulkAddUsers(people: { name: string; email: string }[], role: Role) {
@@ -97,13 +148,14 @@ export async function bulkAddUsers(people: { name: string; email: string }[], ro
     const results: BulkResult[] = [];
     for (const { name, email } of people) {
       let error: string | null = null;
+      let tempPassword: string | null = null;
       try {
         if (!name.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) error = "Name or email is invalid.";
-        else await createAccount(me, chosen, [name, email, "", role, null]);
+        else tempPassword = await createAccount(me, chosen, [name, email, "", role, null]);
       } catch (e) {
         error = message(e);
       }
-      results.push({ name, email, error });
+      results.push({ name, email, error, tempPassword });
     }
     return results;
   });
@@ -204,6 +256,20 @@ export async function updateLeadStatus(leadId: string, u: LeadUpdate) {
   return act(async (me) => {
     await call(me.id, "select update_lead_status($1,$2,$3,$4,$5,$6,$7,$8,$9)",
       [leadId, u.status, u.feedback, u.outcome || null, u.followUp || null, u.reason, u.source, u.jobRole, u.location]);
+  });
+}
+
+// Admin/Super Admin editing a lead's own details (candidate_name/email/phone/city/state/location/source/role),
+// as opposed to updateLeadStatus which is the recruiter's calling-workflow update.
+export type LeadDetails = {
+  candidateName: string; email: string; phone: string; city: string; state: string;
+  location: string; source: string; jobRole: string;
+};
+
+export async function updateLeadDetails(leadId: string, d: LeadDetails) {
+  return act(async (me) => {
+    await call(me.id, "select update_lead_details($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      [leadId, d.candidateName, d.email, d.phone, d.city, d.state, d.location, d.source, d.jobRole]);
   });
 }
 

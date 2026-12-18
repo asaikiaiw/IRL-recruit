@@ -5,6 +5,7 @@ import { recruitersIn } from "@/lib/types";
 import { getActivities, getAssignments, getLeads, getOptions, getUsers } from "@/lib/data";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { AssignOne, StatusForm } from "@/components/forms";
+import { EditLeadButton } from "@/components/lead-edit";
 import { Timeline } from "@/components/lists";
 import { HistoryTable } from "@/components/tables";
 import { Badge, Card, PageHeader } from "@/components/ui";
@@ -36,7 +37,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       <PageHeader title={lead.candidate_name} subtitle={lead.code}>{lead.status !== "New" && <Badge>{lead.status}</Badge>}</PageHeader>
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
-          <Card title="Lead details">
+          <Card title="Lead details" action={!isRecruiter && <EditLeadButton lead={lead} options={options} />}>
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               {info.map(([k, v]) => (
                 <div key={k} className="min-w-0"><dt className="text-xs text-slate-500">{k}</dt><dd className="break-words font-medium">{v || "—"}</dd></div>

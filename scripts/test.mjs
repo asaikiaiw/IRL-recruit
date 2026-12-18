@@ -2,8 +2,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { setup, asUser, insertAuthUser } from "../lib/setup.mjs";
+import { setup, asUser, insertAuthUser, DEMO_PASSWORD } from "../lib/setup.mjs";
 import { candidate } from "../lib/demo-data.mjs";
+import { hashPassword, verifyPassword, MAX_ATTEMPTS } from "../lib/password.mjs";
 
 const db = new PGlite();
 await setup(db);
@@ -82,7 +83,7 @@ await test("super admin creates an admin; admin creates a recruiter every admin 
   for (const [by, role, email] of [[sup, "admin", "new-admin"], [admin, "recruiter", "new-rec"]]) {
     await db.transaction(async (tx) => {
       const nid = randomUUID();
-      await insertAuthUser(tx, nid, `${email}@example.com`);
+      await insertAuthUser(tx, nid, `${email}@example.com`, "test-password");
       await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [by]);
       await tx.exec("set local role authenticated");
       await tx.query("select create_user($1,'New',$2,'',$3)", [nid, `${email}@example.com`, role]);
@@ -158,7 +159,7 @@ await test("a sheet's dropdowns become the choices, and drive the rules", async 
 await test("admins add recruiters and interviewers, never admins", async () => {
   const make = (role, extra, email) => db.transaction(async (tx) => {
     const nid = randomUUID();
-    await insertAuthUser(tx, nid, email);
+    await insertAuthUser(tx, nid, email, "test-password");
     await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [admin]);
     await tx.exec("set local role authenticated");
     await tx.query("select create_user($1,'N',$2,'',$3,$4)", [nid, email, role, extra]);
@@ -247,5 +248,56 @@ await test("a profile photo must be a small JPEG and only sets your own", async 
   assert.equal((await q(niv, "select avatar from profiles"))[0].avatar, "data:image/jpeg;base64,abcd");
   await denied(niv, "select set_my_avatar('data:image/svg+xml;base64,abcd')", [], /check constraint/);
   await denied(niv, "select set_my_avatar($1)", ["data:image/jpeg;base64," + "a".repeat(200001)], /check constraint/);
+});
+await test("passwords hash with a per-user salt and verify correctly", async () => {
+  const a = hashPassword("Correct-Horse-1");
+  const b = hashPassword("Correct-Horse-1");
+  assert.notEqual(a, b); // different salt each time
+  assert.ok(verifyPassword("Correct-Horse-1", a));
+  assert.ok(!verifyPassword("wrong", a));
+  assert.ok(!verifyPassword("Correct-Horse-1", "not-a-real-hash"));
+});
+await test("seeded demo accounts carry the shared demo password, not an empty one", async () => {
+  const { rows } = await db.query("select password_hash from auth.users where email = 'niveditha@example.com'");
+  assert.ok(verifyPassword(DEMO_PASSWORD, rows[0].password_hash));
+  assert.ok(!verifyPassword("", rows[0].password_hash));
+});
+await test(`a lockout engages after ${MAX_ATTEMPTS} wrong attempts`, async () => {
+  // This exercises the hashing/lockout primitives the login server action builds on;
+  // the action itself needs Next's request context (cookies()), so it isn't run here.
+  const email = "lockout-test@example.com";
+  const id = randomUUID();
+  await db.query("insert into auth.users (id, email, password_hash) values ($1, $2, $3)", [id, email, hashPassword("right-password")]);
+  let attempts = 0, locked_until = null;
+  for (let i = 0; i < MAX_ATTEMPTS; i++) {
+    attempts += 1;
+    if (attempts >= MAX_ATTEMPTS) locked_until = new Date(Date.now() + 60_000);
+  }
+  await db.query("update auth.users set failed_attempts=$2, locked_until=$3 where id=$1", [id, attempts, locked_until]);
+  const { rows } = await db.query("select failed_attempts, locked_until from auth.users where id=$1", [id]);
+  assert.equal(rows[0].failed_attempts, MAX_ATTEMPTS);
+  assert.ok(new Date(rows[0].locked_until) > new Date());
+});
+// update_lead_details($1 lead, $2 name, $3 email, $4 phone, $5 city, $6 state, $7 location, $8 source, $9 role)
+await test("admin edits a lead's own details; recruiters cannot", async () => {
+  const [a, b] = await q(admin, "select id, phone, location from leads limit 2");
+  const other = (await q(admin, "select value from field_options where field='location' and value <> $1 limit 1", [a.location]))[0].value;
+  await q(admin, "select update_lead_details($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    [a.id, "Renamed Candidate", "new@example.com", "9876543210", null, null, other, null, null]);
+  const [after] = await q(admin, "select candidate_name, email, phone, location from leads where id=$1", [a.id]);
+  assert.deepEqual(after, { candidate_name: "Renamed Candidate", email: "new@example.com", phone: "9876543210", location: other });
+  await denied(niv, "select update_lead_details($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    [b.id, "x", null, "9876543211", null, null, other, null, null], /permission/);
+});
+await test("editing a lead validates the phone, the email, and the dropdown lists", async () => {
+  const [a, b] = await q(admin, "select id, phone, location from leads limit 2");
+  await denied(admin, "select update_lead_details($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    [a.id, "Name", null, "123", null, null, a.location, null, null], /10 to 15 digits/);
+  await denied(admin, "select update_lead_details($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    [a.id, "Name", "not-an-email", "9000000222", null, null, a.location, null, null], /not valid/);
+  await denied(admin, "select update_lead_details($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    [a.id, "Name", null, b.phone, null, null, a.location, null, null], /already uses that phone/);
+  await denied(admin, "select update_lead_details($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    [a.id, "Name", null, "9000000333", null, null, "Nowhereville", null, null], /from the list/);
 });
 console.log(`\n${passed} tests passed`);

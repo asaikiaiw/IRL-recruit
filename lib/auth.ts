@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
 import { activeRole, getDb } from "./db";
@@ -9,13 +9,19 @@ import type { Role, SessionUser } from "./types";
 export const COOKIE = "rlms_session";
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
+// True once a reverse proxy (Caddy, Nginx, Cloudflare…) has terminated TLS in front of this app and
+// forwards that fact via the standard header. Plain `next start` on 127.0.0.1 never sets it, so local
+// use is unaffected; put a proxy in front before letting anyone reach this app over the internet.
+export async function isHttps() {
+  return (await headers()).get("x-forwarded-proto") === "https";
+}
+
 export async function createSession(userId: string) {
   const db = await getDb();
   const token = randomBytes(32).toString("base64url");
   await db.query("insert into auth.sessions (token_hash, user_id, expires_at) values ($1, $2, now() + interval '12 hours')",
     [hashToken(token), userId]);
-  // secure is off because this local prototype is served over http on 127.0.0.1.
-  (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 12 * 3600 });
+  (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: await isHttps(), path: "/", maxAge: 12 * 3600 });
 }
 
 export const getUser = cache(async (): Promise<SessionUser | null> => {

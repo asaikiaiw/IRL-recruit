@@ -1,35 +1,39 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useAction } from "./client";
+import { useAction, useToast } from "./client";
 import { Button, Field, Input, Select, Textarea } from "./ui";
-import { login, reassignLeads, assignLeads, saveSettings, updateLeadStatus, updateProfile } from "@/app/actions";
+import { login, changePassword, reassignLeads, assignLeads, saveSettings, updateLeadStatus, updateLeadDetails, updateProfile } from "@/app/actions";
 import { OUTCOMES, type Lead, type Options, type User } from "@/lib/types";
 
-export function LoginForm({ demo }: { demo: [string, string][] }) {
+export function LoginForm({ demo }: { demo: [string, string, string][] }) {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const { run, pending } = useAction();
   const router = useRouter();
   return (
     <>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => login(email), null, () => router.replace("/dashboard")); }}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => login(email, password), null, () => router.replace("/dashboard")); }}>
         <Field label="Email"><Input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label="Password"><Input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <Button type="submit" disabled={pending} className="w-full">{pending ? "Signing in…" : "Sign in"}</Button>
       </form>
-      <div className="mt-6 border-t border-slate-200 pt-4">
-        <p className="mb-2 text-xs text-slate-500">Demo accounts. Click to fill in:</p>
-        <div className="flex flex-wrap gap-1.5">
-          {demo.map(([label, mail]) => (
-            <Button key={mail} variant="secondary" className="!px-2 !py-1 !text-xs" onClick={() => setEmail(mail)}>{label}</Button>
-          ))}
+      {demo.length > 0 && (
+        <div className="mt-6 border-t border-slate-200 pt-4">
+          <p className="mb-2 text-xs text-slate-500">Demo accounts. Click to fill in:</p>
+          <div className="flex flex-wrap gap-1.5">
+            {demo.map(([label, mail, pass]) => (
+              <Button key={mail} variant="secondary" className="!px-2 !py-1 !text-xs" onClick={() => { setEmail(mail); setPassword(pass); }}>{label}</Button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }
 
 // A dropdown of the sheet's choices that also keeps a value the list no longer has.
-function Choice({ label, value, list, onChange, required }: { label: string; value: string; list: string[]; onChange: (v: string) => void; required?: boolean }) {
+export function Choice({ label, value, list, onChange, required }: { label: string; value: string; list: string[]; onChange: (v: string) => void; required?: boolean }) {
   return (
     <Field label={label}>
       <Select required={required} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -71,6 +75,31 @@ export function StatusForm({ lead, options }: { lead: Lead; options: Options }) 
   );
 }
 
+// Admin/Super Admin editing a lead's own details (name, contact info, source/role/location) —
+// separate from StatusForm, which is the recruiter's calling-workflow update.
+export function EditLeadForm({ lead, options, onSaved }: { lead: Lead; options: Options; onSaved: () => void }) {
+  const [form, setForm] = useState({
+    candidateName: lead.candidate_name, email: lead.email ?? "", phone: lead.phone,
+    city: lead.city ?? "", state: lead.state ?? "", location: lead.location,
+    source: lead.source ?? "", jobRole: lead.job_role ?? "",
+  });
+  const { run, pending } = useAction();
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => updateLeadDetails(lead.id, form), "Lead details saved.", onSaved); }}>
+      <Field label="Candidate Name"><Input required value={form.candidateName} onChange={(e) => set({ candidateName: e.target.value })} /></Field>
+      <Field label="Phone No."><Input required value={form.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
+      <Field label="Email ID"><Input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} /></Field>
+      <Choice label="Hiring Location" required value={form.location} list={options.location} onChange={(location) => set({ location })} />
+      <Choice label="Source" value={form.source} list={options.source} onChange={(source) => set({ source })} />
+      <Choice label="Role" value={form.jobRole} list={options.role} onChange={(jobRole) => set({ jobRole })} />
+      <Field label="City (optional)"><Input value={form.city} onChange={(e) => set({ city: e.target.value })} /></Field>
+      <Field label="State (optional)"><Input value={form.state} onChange={(e) => set({ state: e.target.value })} /></Field>
+      <Button type="submit" disabled={pending} className="w-full">{pending ? "Saving…" : "Save changes"}</Button>
+    </form>
+  );
+}
+
 export function AssignOne({ leadId, currentId, recruiters, team }: { leadId: string; currentId: string | null; recruiters: User[]; team: string[] }) {
   const [target, setTarget] = useState("");
   const { run, pending } = useAction();
@@ -93,11 +122,35 @@ export function ProfileForms({ name: n, phone: p }: { name: string; phone: strin
   const [phone, setPhone] = useState(p);
   const { run, pending } = useAction();
   return (
-    <form className="max-w-lg space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" onSubmit={(e) => { e.preventDefault(); run(() => updateProfile(name, phone), "Profile saved."); }}>
-      <h2 className="text-sm font-semibold">Details</h2>
-      <Field label="Name"><Input required value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <Field label="Phone (optional)"><Input value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
-      <Button type="submit" disabled={pending}>Save</Button>
+    <>
+      <form className="max-w-lg space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" onSubmit={(e) => { e.preventDefault(); run(() => updateProfile(name, phone), "Profile saved."); }}>
+        <h2 className="text-sm font-semibold">Details</h2>
+        <Field label="Name"><Input required value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Phone (optional)"><Input value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Button type="submit" disabled={pending}>Save</Button>
+      </form>
+      <ChangePasswordForm />
+    </>
+  );
+}
+
+function ChangePasswordForm() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const { run, pending } = useAction();
+  const toast = useToast();
+  return (
+    <form className="mt-4 max-w-lg space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" onSubmit={(e) => {
+      e.preventDefault();
+      if (next !== confirm) return toast("New passwords do not match.", true);
+      run(() => changePassword(current, next), "Password changed.", () => { setCurrent(""); setNext(""); setConfirm(""); });
+    }}>
+      <h2 className="text-sm font-semibold">Change password</h2>
+      <Field label="Current password"><Input type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
+      <Field label="New password"><Input type="password" required minLength={8} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+      <Field label="Confirm new password"><Input type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
+      <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Change password"}</Button>
     </form>
   );
 }

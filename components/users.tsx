@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Eye, Pencil, Plus, Power, Users } from "lucide-react";
-import { DataTable, Modal, useAction } from "./client";
+import { Eye, KeyRound, Pencil, Plus, Power, Users } from "lucide-react";
+import { DataTable, Modal, useAction, useToast } from "./client";
 import { Avatar } from "./avatar";
 import { BulkAdd } from "./bulk-users";
 import { Badge, Button, Field, Input, PageHeader, Select } from "./ui";
-import { saveUser, setUserStatus, type UserInput } from "@/app/actions";
+import { saveUser, setUserStatus, resetUserPassword, type UserInput } from "@/app/actions";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { ROLE_LABEL, rolesLabel, type Role, type User } from "@/lib/types";
 
@@ -16,7 +16,9 @@ export function UsersClient({ users, meId, isSuper }: { users: User[]; meId: str
   const [form, setForm] = useState<UserInput | null>(null);
   const [bulk, setBulk] = useState(false);
   const [toggle, setToggle] = useState<User | null>(null);
+  const [tempPw, setTempPw] = useState<{ name: string; password: string } | null>(null);
   const { run, pending } = useAction();
+  const toast = useToast();
   // Admins cannot change anyone who also holds an admin role.
   const locked = (u: User) => !isSuper && u.roles.some((r) => r === "admin" || r === "super_admin");
   const edit = (u: User) => setForm({
@@ -49,6 +51,10 @@ export function UsersClient({ users, meId, isSuper }: { users: User[]; meId: str
               <span className="flex gap-1">
                 <Link aria-label={`View ${u.name}`} title="View profile" href={`/users/${u.id}`} className="rounded-lg p-2 text-blue-700 hover:bg-blue-50"><Eye size={15} /></Link>
                 {!locked(u) && <Button variant="ghost" aria-label={`Edit ${u.name}`} title="Edit" onClick={() => edit(u)}><Pencil size={15} /></Button>}
+                {!locked(u) && (
+                  <Button variant="ghost" aria-label={`Reset ${u.name}'s password`} title="Reset password"
+                    onClick={() => run(() => resetUserPassword(u.id), null, (pw) => setTempPw({ name: u.name, password: pw }))}><KeyRound size={15} /></Button>
+                )}
                 {u.id !== meId && !locked(u) && (
                   <Button variant="ghost" aria-label={`${u.status === "active" ? "Deactivate" : "Activate"} ${u.name}`} title={u.status === "active" ? "Deactivate" : "Activate"} onClick={() => setToggle(u)}><Power size={15} className={u.status === "active" ? "text-red-600" : "text-green-600"} /></Button>
                 )}
@@ -61,7 +67,13 @@ export function UsersClient({ users, meId, isSuper }: { users: User[]; meId: str
 
       {form && (
         <Modal title={form.id ? `Edit ${noun}` : `Add ${noun}`} onClose={() => setForm(null)}>
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => saveUser(form), form.id ? "Account updated." : "Account created.", () => setForm(null)); }}>
+          <form className="space-y-3" onSubmit={(e) => {
+            e.preventDefault();
+            run(() => saveUser(form), form.id ? "Account updated." : "Account created.", (temp) => {
+              if (temp) setTempPw({ name: form.name, password: temp });
+              setForm(null);
+            });
+          }}>
             <Field label="Full name"><Input required value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
             <Field label="Email (used to sign in)"><Input required type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} /></Field>
             <Field label="Role">
@@ -75,7 +87,7 @@ export function UsersClient({ users, meId, isSuper }: { users: User[]; meId: str
                 {grantable.filter((r) => r !== form.role).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
               </Select>
             </Field>
-            {!form.id && <p className="text-xs text-slate-500">They sign in with this email. No password is needed.</p>}
+            {!form.id && <p className="text-xs text-slate-500">They sign in with this email. A temporary password is generated — you'll see it once, to hand over yourself.</p>}
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={() => setForm(null)}>Cancel</Button>
               <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
@@ -91,6 +103,18 @@ export function UsersClient({ users, meId, isSuper }: { users: User[]; meId: str
             <Button variant={toggle.status === "active" ? "danger" : "primary"} disabled={pending}
               onClick={() => run(() => setUserStatus(toggle.id, toggle.status === "active" ? "inactive" : "active"), "Account status updated.", () => setToggle(null))}>Confirm</Button>
           </div>
+        </Modal>
+      )}
+      {tempPw && (
+        <Modal title={`Password for ${tempPw.name}`} onClose={() => setTempPw(null)}>
+          <p className="mb-3 text-sm text-slate-600">
+            Shown once. Share it with {tempPw.name} directly — there is no email sign-up here. They should change it after signing in.
+          </p>
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <code className="flex-1 select-all break-all font-mono text-sm">{tempPw.password}</code>
+            <Button variant="secondary" onClick={() => { navigator.clipboard.writeText(tempPw.password); toast("Copied."); }}>Copy</Button>
+          </div>
+          <div className="mt-4 flex justify-end"><Button onClick={() => setTempPw(null)}>Done</Button></div>
         </Modal>
       )}
     </>
