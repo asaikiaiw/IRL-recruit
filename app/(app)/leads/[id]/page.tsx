@@ -2,11 +2,12 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { runAs } from "@/lib/db";
 import { recruitersIn } from "@/lib/types";
-import { getActivities, getAssignments, getLeads, getOptions, getUsers } from "@/lib/data";
+import { getActivities, getAssignments, getLeads, getOptions, getRequests, getUsers } from "@/lib/data";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { AssignOne, StatusForm } from "@/components/forms";
 import { EditLeadButton } from "@/components/lead-edit";
 import { Timeline } from "@/components/lists";
+import { RecruiterRequests, RequestTable } from "@/components/requests";
 import { HistoryTable } from "@/components/tables";
 import { Badge, Card, PageHeader } from "@/components/ui";
 
@@ -14,9 +15,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const user = await requireUser("super_admin", "admin", "recruiter");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { lead, activities, assignments, users, options } = await runAs(user.id, async (tx) => ({
+  const { lead, activities, assignments, users, options, requests } = await runAs(user.id, async (tx) => ({
     lead: (await getLeads(tx, id))[0], activities: await getActivities(tx, id),
-    assignments: await getAssignments(tx, id), users: await getUsers(tx), options: await getOptions(tx),
+    assignments: await getAssignments(tx, id), users: await getUsers(tx), options: await getOptions(tx), requests: await getRequests(tx, id),
   }));
   if (!lead) notFound(); // includes leads that belong to another recruiter
   const isRecruiter = user.role === "recruiter";
@@ -49,10 +50,16 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         </div>
         <div>
           {isRecruiter
-            ? <Card title="Update status"><StatusForm lead={lead} options={options} /></Card>
-            : <Card title={lead.recruiter_id ? "Reassign lead" : "Assign lead"}>
+            ? <div className="space-y-4">
+              <Card title="Update status"><StatusForm lead={lead} options={options} /></Card>
+              <RecruiterRequests lead={lead} options={options} requests={requests} />
+            </div>
+            : <div className="space-y-4">
+              {requests.length > 0 && <Card title="Recruiter requests"><RequestTable rows={requests} roles={options.role} canDecide empty="" /></Card>}
+              <Card title={lead.recruiter_id ? "Reassign lead" : "Assign lead"}>
                 <AssignOne leadId={lead.id} currentId={lead.recruiter_id} team={recruitersIn(users).map((u) => u.id)} recruiters={recruitersIn(users).filter((u) => u.status === "active")} />
-              </Card>}
+              </Card>
+            </div>}
         </div>
       </div>
     </>

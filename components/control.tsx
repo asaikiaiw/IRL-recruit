@@ -4,10 +4,10 @@ import { Pencil, Trash2 } from "lucide-react";
 import { Modal, useAction } from "./client";
 import { StatusManager } from "./statuses";
 import { Badge, Button, Card, Empty, Field, Input, Select } from "./ui";
-import { addReason, addRole, addShift, removeReason, removeRole, removeShift, renameRole, setRoleShift } from "@/app/actions";
+import { addReason, addRole, addShift, addSource, removeReason, removeSource, removeRole, removeShift, renameRole, setRoleShift } from "@/app/actions";
 import type { Options } from "@/lib/types";
 
-const TABS = [["status", "Calling statuses"], ["role", "Roles"], ["shift", "Shifts"], ["reason", "Reasons"]] as const;
+const TABS = [["status", "Calling statuses"], ["role", "Roles"], ["shift", "Shifts"], ["reason", "Reasons"], ["source", "Sources"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export function ControlCentral({ options, statusUsed, roleUsed }: {
@@ -27,6 +27,7 @@ export function ControlCentral({ options, statusUsed, roleUsed }: {
       {tab === "status" && <StatusManager statuses={options.calling_status} used={statusUsed} />}
       {tab === "role" && <RoleManager options={options} used={roleUsed} />}
       {tab === "reason" && <ReasonManager options={options} />}
+      {tab === "source" && <SourceManager options={options} />}
       {tab === "shift" && <ShiftManager options={options} />}
     </div>
   );
@@ -161,6 +162,34 @@ function ShiftManager({ options }: { options: Options }) {
           </ul>
         )}
         <p className="mt-3 text-xs text-slate-500">Removing a shift leaves its roles with no shift. Assign shifts to roles on the Roles tab.</p>
+      </Card>
+    </div>
+  );
+}
+
+function SourceManager({ options }: { options: Options }) {
+  const [name, setName] = useState("");
+  const { run, pending } = useAction();
+  return (
+    <div className="max-w-2xl space-y-4">
+      <Card title="Add a source">
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); run(() => addSource(name), "Source added.", () => setName("")); }}>
+          <div className="min-w-48 flex-1"><Field label="Source"><Input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field></div>
+          <Button type="submit" disabled={pending}>Add source</Button>
+        </form>
+      </Card>
+      <Card title="Current sources">
+        {!options.source.length ? <Empty>No sources yet. Add the first one above.</Empty> : (
+          <ul className="divide-y divide-slate-100">
+            {options.source.map((s) => (
+              <li key={s} data-source={s} className="flex items-center gap-3 py-2 text-sm">
+                <span className="flex-1">{s}</span>
+                <Button variant="ghost" aria-label={`Remove ${s}`} title="Remove" disabled={pending} onClick={() => run(() => removeSource(s), "Source removed.")}><Trash2 size={15} className="text-red-600" /></Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 text-xs text-slate-500">Source is a dropdown everywhere, including when a recruiter requests a new candidate. Leads keep their saved source if it is removed here. Uploading a sheet replaces this list with the sheet's.</p>
       </Card>
     </div>
   );

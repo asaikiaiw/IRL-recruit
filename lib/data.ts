@@ -1,6 +1,6 @@
 import "server-only";
 import type { Tx } from "./db";
-import type { Activity, Assignment, Lead, Log, Options, User } from "./types";
+import type { Activity, Assignment, Lead, LeadAddition, LeadRequest, Log, Options, User } from "./types";
 
 const code = "'LD-' || lpad(l.lead_no::text, 5, '0')";
 
@@ -66,5 +66,26 @@ export async function getAssignments(tx: Tx, leadId?: string) {
     left join directory() r on r.id = a.recruiter_id left join directory() b on b.id = a.assigned_by
     ${leadId ? "where a.lead_id = $1" : ""}
     order by a.assigned_at desc, l.lead_no limit 2000`, leadId ? [leadId] : []);
+  return rows;
+}
+
+export async function getRequests(tx: Tx, leadId?: string) {
+  const { rows } = await tx.query<LeadRequest>(`
+    select q.id, q.lead_id, ${code} as code, l.candidate_name, q.kind, q.current_value, q.requested_value, q.final_value, q.reason, q.status,
+      q.requested_by, rb.name as requested_by_name, db.name as decided_by_name, q.decided_at, q.decision_note, q.created_at
+    from lead_requests q join leads l on l.id = q.lead_id
+    left join directory() rb on rb.id = q.requested_by
+    left join directory() db on db.id = q.decided_by
+    ${leadId ? "where q.lead_id = $1" : ""}
+    order by (q.status = 'pending') desc, q.created_at desc`, leadId ? [leadId] : []);
+  return rows;
+}
+
+export async function getAdditions(tx: Tx) {
+  const { rows } = await tx.query<LeadAddition>(`
+    select a.id, a.requested_by, rb.name as requested_by_name, a.candidate_name, a.phone, a.email, a.location, a.city, a.state, a.source,
+      a.job_role, a.note, a.status, db.name as decided_by_name, a.decision_note, a.lead_id, a.created_at
+    from lead_additions a left join directory() rb on rb.id = a.requested_by left join directory() db on db.id = a.decided_by
+    order by (a.status = 'pending') desc, (a.status = 'approved') desc, a.created_at desc`);
   return rows;
 }

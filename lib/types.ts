@@ -49,3 +49,17 @@ export type Assignment = {
   assigned_by_name: string; assigned_at: Date; ended_at: Date | null; assignment_status: string;
 };
 export type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
+
+export type LeadRequest = {
+  id: string; lead_id: string; code: string; candidate_name: string; kind: "role" | "email";
+  current_value: string | null; requested_value: string | null; final_value: string | null; reason: string;
+  status: "pending" | "approved" | "rejected" | "used"; requested_by: string; requested_by_name: string | null;
+  decided_by_name: string | null; decided_at: Date | null; decision_note: string | null; created_at: Date;
+};
+
+export type LeadAddition = {
+  id: string; requested_by: string; requested_by_name: string | null; candidate_name: string; phone: string; email: string | null;
+  location: string; city: string | null; state: string | null; source: string; job_role: string; note: string | null;
+  status: "pending" | "approved" | "rejected" | "added"; decided_by_name: string | null; decision_note: string | null;
+  lead_id: string | null; created_at: Date;
+};

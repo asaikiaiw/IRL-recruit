@@ -280,3 +280,37 @@ export async function setLeadShift(leadId: string, shift: string) {
 export async function saveStatusStages(stages: Record<string, string>) {
   return act(async (me) => { await call(me.id, "select save_status_stages($1::jsonb)", [JSON.stringify(stages)]); });
 }
+// Recruiter role / email requests, decided by an Admin or Super Admin.
+export async function requestRoleChange(leadId: string, role: string, reason: string) {
+  return act(async (me) => { await call(me.id, "select request_role_change($1,$2,$3)", [leadId, role, reason]); });
+}
+export async function requestEmailChange(leadId: string, reason: string) {
+  return act(async (me) => { await call(me.id, "select request_email_change($1,$2)", [leadId, reason]); });
+}
+export async function decideRequest(requestId: string, approve: boolean, note: string, role: string) {
+  return act(async (me) => { await call(me.id, "select decide_request($1,$2,$3,$4)", [requestId, approve, note || null, role || null]); });
+}
+export async function setLeadEmail(leadId: string, email: string) {
+  return act(async (me) => { await call(me.id, "select set_lead_email($1,$2)", [leadId, email]); });
+}
+
+export async function addSource(value: string) {
+  return act(async (me) => { await call(me.id, "select add_source($1)", [value]); });
+}
+export async function removeSource(value: string) {
+  return act(async (me) => { await call(me.id, "select remove_source($1)", [value]); });
+}
+
+// A recruiter asks to add a brand-new candidate; an admin approves; then the recruiter adds it to their own leads.
+export type NewCandidate = { name: string; phone: string; email: string; location: string; city: string; state: string; source: string; role: string; note: string };
+export async function requestNewLead(c: NewCandidate) {
+  return act(async (me) => {
+    await call(me.id, "select request_new_lead($1,$2,$3,$4,$5,$6,$7,$8,$9)", [c.name, c.phone, c.email, c.location, c.city, c.state, c.source, c.role, c.note]);
+  });
+}
+export async function decideAddition(id: string, approve: boolean, note: string) {
+  return act(async (me) => { await call(me.id, "select decide_addition($1,$2,$3)", [id, approve, note || null]); });
+}
+export async function addApprovedLead(id: string) {
+  return act(async (me) => { await call(me.id, "select add_approved_lead($1)", [id]); });
+}

@@ -66,6 +66,8 @@ and role-checking functions for every write.
   location, source, role) from the Edit button on a lead's page in Lead Management — not just its
   calling-status workflow, which stays the assigned recruiter's job. Source/role/location still have
   to be chosen from the existing lists, the same rule the recruiter's update already follows.
+- Recruiters cannot change a lead's role or email themselves. They send a request (lead page); Admins and Super Admin see it under Requests (and in the bell), then approve, reject, or approve with a different role. For email, an approval lets the recruiter type the new email once.
+- A recruiter can ask to add a brand-new candidate (My Leads, Request new candidate; source, role and location are dropdowns). Admins approve it under Requests, and only then can the recruiter click Add to my leads, which creates the lead and assigns it to them. Sources are managed under Control Central, Sources.
 - Admins cannot create or change Admin or Super Admin accounts, or open Settings.
 - A user may hold two roles and switches between them in the sidebar. A Super Admin can give any pair;
   an Admin can give only Recruiter and Interviewer. Recruiters do not belong to a particular Admin: every Admin

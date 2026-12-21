@@ -54,7 +54,7 @@ export function StatusForm({ lead, options }: { lead: Lead; options: Options }) 
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const stage = options.calling_status.find((o) => o.value === form.status)?.stage;
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => updateLeadStatus(lead.id, form), "Lead updated.", () => set({ feedback: "", outcome: "" })); }}>
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => updateLeadStatus(lead.id, { ...form, jobRole: "" }), "Lead updated.", () => set({ feedback: "", outcome: "" })); }}>
       <Choice label="Calling Status" required value={form.status} list={options.calling_status.map((o) => o.value)} onChange={(status) => set({ status })} />
       <Field label={`Reason if NO${stage === "closed" ? " (required)" : ""}`}>
         {options.reason.length ? (
@@ -65,7 +65,7 @@ export function StatusForm({ lead, options }: { lead: Lead; options: Options }) 
         ) : <Input required={stage === "closed"} maxLength={300} value={form.reason} onChange={(e) => set({ reason: e.target.value })} />}
       </Field>
       <Choice label="Source" value={form.source} list={options.source} onChange={(source) => set({ source })} />
-      <Choice label="Role" value={form.jobRole} list={options.role} onChange={(jobRole) => set({ jobRole })} />
+      <Field label="Role (ask an admin to change it)"><Input disabled value={lead.job_role ?? "—"} /></Field>
       <Choice label="Hiring Location" value={form.location} list={options.location} onChange={(location) => set({ location })} />
       <Field label="Call outcome"><Select value={form.outcome} onChange={(e) => set({ outcome: e.target.value })}><option value="">Not a call</option>{OUTCOMES.map((s) => <option key={s}>{s}</option>)}</Select></Field>
       <Field label="Feedback / notes"><Textarea required rows={3} maxLength={2000} value={form.feedback} onChange={(e) => set({ feedback: e.target.value })} /></Field>

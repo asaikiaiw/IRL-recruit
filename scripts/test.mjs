@@ -150,9 +150,9 @@ await test("a sheet's dropdowns become the choices, and drive the rules", async 
   await denied(niv, update, [lead.id, "No", "", null], /reason for NO/);
   await denied(niv, update, [lead.id, "Call Back Later", null, null], /follow-up date/);
   await denied(niv, update, [lead.id, "Selected", null, "Made Up Source"], /source from the list/);
-  await q(niv, update, [lead.id, "No", "Salary", "Naukri"]);
+  await q(niv, update, [lead.id, "No", "Not interested", "Naukri"]);
   const [after] = await q(admin, "select status, reason from leads where id=$1", [lead.id]);
-  assert.deepEqual(after, { status: "No", reason: "Salary" });
+  assert.deepEqual(after, { status: "No", reason: "Not interested" });
   await denied(niv, "select save_status_stages('{}')", [], /permission/);
   await denied(niv, "insert into field_options (field, value) values ('source','x')", [], /permission denied/);
 });
@@ -243,6 +243,90 @@ await test("a recruiter picks a lead's shift only when its role has no fixed shi
   const [other] = await q(rahul, "select id from leads limit 1");
   await denied(niv, "select set_lead_shift($1,'Evening')", [other.id], /not assigned/);
 });
+await test("role and email changes by a recruiter go through an admin", async () => {
+  for (const r of ["Waiter", "Chef", "Driver"]) await q(admin, "select add_role($1)", [r]).catch(() => {});
+  const [lead] = await q(niv, "select l.id, l.job_role, l.email from leads l where l.email is not null and exists (select 1 from field_options where field='role' and value=l.job_role) limit 1");
+  const [other] = await q(admin, "select value from field_options where field='role' and value <> $1 limit 1", [lead.job_role]);
+  // a recruiter cannot change the role or write the email directly
+  await denied(niv, "select update_lead_status($1,'Interested','n',null,null,null,null,$2)", [lead.id, other.value], /role change request/);
+  await denied(niv, "update leads set email='x@y.zz'", [], /permission denied/);
+  await denied(niv, "select update_lead_details($1,'A','a@b.co','9876543210',null,null,null,null,null)", [lead.id], /permission/);
+  await denied(niv, "select set_lead_email($1,'new@x.com')", [lead.id], /not allowed/);
+  // role request: pending, visible to the asker and admins only, one at a time
+  await denied(niv, "select request_role_change($1,$2,'')", [lead.id, other.value], /Say why/);
+  await denied(niv, "select request_role_change($1,$2,'why')", [lead.id, lead.job_role], /already has that role/);
+  await denied(niv, "select request_role_change($1,'Not a role','why')", [lead.id], /from the list/);
+  await q(niv, "select request_role_change($1,$2,'Candidate is a better fit')", [lead.id, other.value]);
+  await denied(niv, "select request_role_change($1,$2,'again')", [lead.id, other.value], /already waiting/);
+  assert.equal((await q(niv, "select count(*)::int n from lead_requests"))[0].n, 1);
+  assert.equal((await q(farah, "select count(*)::int n from lead_requests"))[0].n, 0);
+  await denied(farah, "select request_role_change($1,$2,'x')", [lead.id, other.value], /not assigned to you/);
+  assert.equal((await q(admin, "select count(*)::int n from lead_requests where status='pending'"))[0].n, 1);
+  const [req] = await q(admin, "select id from lead_requests where kind='role'");
+  await denied(niv, "select decide_request($1,true)", [req.id], /permission/);
+  await q(admin, "select decide_request($1,true,'ok')", [req.id]);
+  assert.equal((await q(sup, "select job_role from leads where id=$1", [lead.id]))[0].job_role, other.value);
+  await denied(admin, "select decide_request($1,true)", [req.id], /already been decided/);
+  // the admin can approve with a different role than the one asked for
+  const roles = (await q(admin, "select value from field_options where field='role' order by position")).map((r) => r.value);
+  const third = roles.find((r) => r !== other.value && r !== lead.job_role);
+  await q(niv, "select request_role_change($1,$2,'Try another')", [lead.id, lead.job_role]);
+  const [req2] = await q(admin, "select id from lead_requests where status='pending'");
+  await denied(admin, "select decide_request($1,true,null,'Made up')", [req2.id], /from the list/);
+  await q(sup, "select decide_request($1,true,null,$2)", [req2.id, third]);
+  assert.equal((await q(sup, "select job_role from leads where id=$1", [lead.id]))[0].job_role, third);
+  // email: needs permission first, works once
+  await q(niv, "select request_email_change($1,'Wrong email on the sheet')", [lead.id]);
+  await denied(niv, "select request_email_change($1,'again')", [lead.id], /already have an email request/);
+  await denied(niv, "select set_lead_email($1,'new@example.org')", [lead.id], /not allowed/);
+  const [req3] = await q(admin, "select id from lead_requests where kind='email' and status='pending'");
+  await q(admin, "select decide_request($1,true)", [req3.id]);
+  await denied(niv, "select set_lead_email($1,'not-an-email')", [lead.id], /not valid/);
+  await q(niv, "select set_lead_email($1,'  New.Mail@Example.org ')", [lead.id]);
+  assert.equal((await q(sup, "select email from leads where id=$1", [lead.id]))[0].email, "new.mail@example.org");
+  await denied(niv, "select set_lead_email($1,'second@example.org')", [lead.id], /not allowed/);
+  // a rejected request changes nothing
+  await q(niv, "select request_email_change($1,'One more')", [lead.id]);
+  const [req4] = await q(admin, "select id from lead_requests where status='pending'");
+  await q(admin, "select decide_request($1,false,'Not needed')", [req4.id]);
+  await denied(niv, "select set_lead_email($1,'third@example.org')", [lead.id], /not allowed/);
+  const logs = (await q(sup, "select action from activity_logs where lead_id=$1", [lead.id])).map((r) => r.action);
+  for (const a of ["Role change requested", "Role change approved", "Email change allowed", "Email changed", "Email change rejected"]) assert.ok(logs.includes(a), a);
+});
+
+await test("a recruiter's new candidate needs approval before it becomes their lead", async () => {
+  await denied(niv, "select add_source('x')", [], /permission/);
+  await q(admin, "select add_source('Walk-in')");
+  await denied(sup, "select add_source('walk-in')", [], /already exists/);
+  const [loc] = await q(admin, "select value from field_options where field='location' limit 1");
+  const [role] = await q(admin, "select value from field_options where field='role' limit 1");
+  const ask = "select request_new_lead($1,$2,$3,$4,null,null,$5,$6,'note')";
+  const args = (over = {}) => [over.name ?? "Asha New", over.phone ?? "9123456780", over.email ?? "asha.new@example.com", loc.value, over.source ?? "Walk-in", role.value];
+  await denied(farah, ask, args({ phone: "12" }), /10 to 15 digits/);
+  await denied(farah, ask, args({ source: "Made up" }), /source from the list/);
+  await denied(farah, ask, args({ phone: (await q(sup, "select phone from leads limit 1"))[0].phone }), /already in the system/);
+  await q(farah, ask, args());
+  await denied(niv, ask, args(), /already been requested/);
+  await denied(admin, ask, args({ phone: "9123456781" }), /permission/);
+  const [req] = await q(farah, "select id from lead_additions");
+  assert.equal((await q(niv, "select count(*)::int n from lead_additions"))[0].n, 0);
+  const before = (await q(farah, "select count(*)::int n from leads"))[0].n;
+  await denied(farah, "select add_approved_lead($1)", [req.id], /has not approved/);
+  await denied(farah, "select decide_addition($1,true)", [req.id], /permission/);
+  await denied(farah, "insert into leads (candidate_name, phone, location, uploaded_by) values ('x','9000000000','Pune',$1)", [farah], /permission denied/);
+  await q(admin, "select decide_addition($1,true,'ok')", [req.id]);
+  await denied(niv, "select add_approved_lead($1)", [req.id], /not found/);
+  await q(farah, "select add_approved_lead($1)", [req.id]);
+  assert.equal((await q(farah, "select count(*)::int n from leads"))[0].n, before + 1);
+  const [mine] = await q(farah, "select recruiter_id from lead_assignments a join leads l on l.id=a.lead_id where l.phone_key='3456780' or l.phone like '%9123456780'");
+  assert.equal(mine.recruiter_id, farah);
+  await denied(farah, "select add_approved_lead($1)", [req.id], /has not approved/);
+  await q(farah, ask, args({ phone: "9123456782", email: "two@example.com" }));
+  const [req2] = await q(admin, "select id from lead_additions where status='pending'");
+  await q(sup, "select decide_addition($1,false,'no')", [req2.id]);
+  await denied(farah, "select add_approved_lead($1)", [req2.id], /has not approved/);
+});
+
 await test("a profile photo must be a small JPEG and only sets your own", async () => {
   await q(niv, "select set_my_avatar($1)", ["data:image/jpeg;base64,abcd"]);
   assert.equal((await q(niv, "select avatar from profiles"))[0].avatar, "data:image/jpeg;base64,abcd");
