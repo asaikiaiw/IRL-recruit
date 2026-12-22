@@ -63,3 +63,9 @@ export type LeadAddition = {
   status: "pending" | "approved" | "rejected" | "added"; decided_by_name: string | null; decision_note: string | null;
   lead_id: string | null; created_at: Date;
 };
+
+export type LeadDeletion = {
+  id: string; lead_id: string | null; lead_code: string; candidate_name: string; phone: string; requested_by_name: string | null;
+  reason: string; status: "pending" | "approved" | "rejected"; decided_by_name: string | null; decision_note: string | null;
+  decided_at: Date | null; created_at: Date;
+};

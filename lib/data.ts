@@ -1,13 +1,13 @@
 import "server-only";
 import type { Tx } from "./db";
-import type { Activity, Assignment, Lead, LeadAddition, LeadRequest, Log, Options, User } from "./types";
+import type { Activity, Assignment, Lead, LeadAddition, LeadDeletion, LeadRequest, Log, Options, User } from "./types";
 
 const code = "'LD-' || lpad(l.lead_no::text, 5, '0')";
 
 export async function getLeads(tx: Tx, id?: string) {
   const { rows } = await tx.query<Lead>(`
     select l.id, ${code} as code, l.candidate_name, l.email, l.phone, l.location, l.city, l.state, l.custom_fields,
-      l.status, coalesce(o.stage, 'open') as stage, l.source, l.job_role, coalesce(rs.shift, l.shift) as shift, (rs.shift is not null) as shift_fixed, l.reason, l.follow_up_date::text, l.created_at, l.updated_at, u.name as uploaded_by_name,
+      l.status, coalesce(o.stage, 'open') as stage, l.source, l.job_role, coalesce(rs.shift, l.shift) as shift, (rs.shift is not null) as shift_fixed, l.reason, l.follow_up_date::text, l.created_at, l.updated_at, coalesce(u.name, 'Deleted user') as uploaded_by_name,
       a.recruiter_id, r.name as recruiter_name, a.assigned_at
     from leads l
     left join field_options o on o.field = 'calling_status' and o.value = l.status
@@ -41,7 +41,7 @@ export async function getUsers(tx: Tx) {
 
 export async function getActivities(tx: Tx, leadId?: string) {
   const { rows } = await tx.query<Activity>(`
-    select x.id, x.lead_id, ${code} as code, l.candidate_name, x.recruiter_id, r.name as recruiter_name, x.status,
+    select x.id, x.lead_id, ${code} as code, l.candidate_name, x.recruiter_id, coalesce(r.name, 'Deleted user') as recruiter_name, x.status,
       x.reason, x.call_outcome, x.feedback, x.follow_up_date::text, x.created_at
     from lead_activities x join leads l on l.id = x.lead_id left join directory() r on r.id = x.recruiter_id
     ${leadId ? "where x.lead_id = $1" : ""}
@@ -52,16 +52,16 @@ export async function getActivities(tx: Tx, leadId?: string) {
 export async function getLogs(tx: Tx, limit = 1000) {
   // log_actors() returns names only for the entries this caller is allowed to read.
   const { rows } = await tx.query<Log>(`
-    select g.id, a.name as user_name, coalesce(g.actor_role, a.role) as user_role, g.action, g.description, g.lead_id, g.created_at
-    from activity_logs g join log_actors() a on a.id = g.user_id
+    select g.id, coalesce(a.name, 'Deleted user') as user_name, coalesce(g.actor_role, a.role) as user_role, g.action, g.description, g.lead_id, g.created_at
+    from activity_logs g left join log_actors() a on a.id = g.user_id
     order by g.created_at desc limit $1`, [limit]);
   return rows;
 }
 
 export async function getAssignments(tx: Tx, leadId?: string) {
   const { rows } = await tx.query<Assignment>(`
-    select a.id, a.lead_id, ${code} as code, l.candidate_name, l.location, r.name as recruiter_name,
-      b.name as assigned_by_name, a.assigned_at, a.ended_at, a.assignment_status
+    select a.id, a.lead_id, ${code} as code, l.candidate_name, l.location, coalesce(r.name, 'Deleted user') as recruiter_name,
+      coalesce(b.name, 'Deleted user') as assigned_by_name, a.assigned_at, a.ended_at, a.assignment_status
     from lead_assignments a join leads l on l.id = a.lead_id
     left join directory() r on r.id = a.recruiter_id left join directory() b on b.id = a.assigned_by
     ${leadId ? "where a.lead_id = $1" : ""}
@@ -87,5 +87,15 @@ export async function getAdditions(tx: Tx) {
       a.job_role, a.note, a.status, db.name as decided_by_name, a.decision_note, a.lead_id, a.created_at
     from lead_additions a left join directory() rb on rb.id = a.requested_by left join directory() db on db.id = a.decided_by
     order by (a.status = 'pending') desc, (a.status = 'approved') desc, a.created_at desc`);
+  return rows;
+}
+
+export async function getDeletions(tx: Tx, leadId?: string) {
+  const { rows } = await tx.query<LeadDeletion>(`
+    select x.id, x.lead_id, x.lead_code, x.candidate_name, x.phone, rb.name as requested_by_name, x.reason, x.status,
+      db.name as decided_by_name, x.decision_note, x.decided_at, x.created_at
+    from lead_deletions x left join directory() rb on rb.id = x.requested_by left join directory() db on db.id = x.decided_by
+    ${leadId ? "where x.lead_id = $1" : ""}
+    order by (x.status = 'pending') desc, x.created_at desc`, leadId ? [leadId] : []);
   return rows;
 }

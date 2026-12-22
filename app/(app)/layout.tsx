@@ -34,6 +34,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       const { rows: [q] } = await tx.query<{ waiting: number }>("select count(*)::int as waiting from lead_requests where status = 'pending'");
       const { rows: [ap] } = await tx.query<{ waiting: number }>("select count(*)::int as waiting from lead_additions where status = 'pending'");
       q.waiting += ap.waiting;
+      const { rows: [dl] } = await tx.query<{ waiting: number; decided: number }>(
+        `select count(*) filter (where status = 'pending')::int as waiting,
+           count(*) filter (where status <> 'pending' and decided_at > now() - interval '48 hours')::int as decided from lead_deletions`);
+      if (user.role === "super_admin") q.waiting = q.waiting + dl.waiting;
+      else if (dl.decided) notices.push({ text: `${dl.decided} lead deletion request(s) answered by the Super Admin`, href: "/requests" });
       if (q.waiting) notices.unshift({ text: `${q.waiting} request(s) waiting for your decision`, href: "/requests" });
       if (n.open) notices.push({ text: `${n.open} lead(s) waiting to be assigned`, href: "/assignment" });
       if (n.updates) notices.push({ text: `${n.updates} recruiter update(s) in the last 24 hours`, href: "/activity" });

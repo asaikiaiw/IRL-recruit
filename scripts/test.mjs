@@ -174,6 +174,8 @@ await test("admins and super admin manage calling statuses; recruiters cannot", 
   await q(admin, "select add_status('Ringing','open')");
   await q(sup, "select add_status('Joined Elsewhere','closed')");
   await denied(admin, "select add_status('ringing','open')", [], /already exists/);
+  await q(admin, "select add_status('Panel Reject')"); // no meaning given: it is worked out from the wording
+  assert.equal((await q(sup, "select stage from field_options where field='calling_status' and value='Panel Reject'"))[0].stage, "closed");
   await denied(niv, "select add_status('x','open')", [], /permission/);
   await denied(niv, "select remove_status('Ringing')", [], /permission/);
   await q(admin, "select remove_status('Ringing')");
@@ -325,6 +327,72 @@ await test("a recruiter's new candidate needs approval before it becomes their l
   const [req2] = await q(admin, "select id from lead_additions where status='pending'");
   await q(sup, "select decide_addition($1,false,'no')", [req2.id]);
   await denied(farah, "select add_approved_lead($1)", [req2.id], /has not approved/);
+});
+
+await test("only the super admin deletes a lead; an admin asks and the super admin decides", async () => {
+  const [a, b, c] = await q(sup, "select id, phone from leads where phone like '%' order by lead_no desc limit 3");
+  await denied(admin, "select delete_lead($1)", [a.id], /permission/);
+  await denied(niv, "select delete_lead($1)", [a.id], /permission/);
+  await denied(admin, "delete from leads where id=$1", [a.id], /permission denied/);
+  await denied(sup, "select request_lead_deletion($1,'x')", [a.id], /permission/);
+  await denied(niv, "select request_lead_deletion($1,'x')", [a.id], /permission/);
+  await denied(admin, "select request_lead_deletion($1,'')", [a.id], /Say why/);
+  await q(admin, "select request_lead_deletion($1,'Duplicate candidate')", [a.id]);
+  await denied(admin, "select request_lead_deletion($1,'again')", [a.id], /already waiting/);
+  assert.equal((await q(admin2, "select count(*)::int n from lead_deletions"))[0].n, 0); // another admin does not see it
+  assert.equal((await q(niv, "select count(*)::int n from lead_deletions"))[0].n, 0);
+  const [req] = await q(sup, "select id from lead_deletions where status='pending'");
+  await denied(admin, "select decide_deletion($1,true)", [req.id], /permission/);
+  assert.equal((await q(sup, "select count(*)::int n from leads where id=$1", [a.id]))[0].n, 1); // still there
+  await q(sup, "select decide_deletion($1,true,'ok')", [req.id]);
+  assert.equal((await q(sup, "select count(*)::int n from leads where id=$1", [a.id]))[0].n, 0);
+  await denied(sup, "select decide_deletion($1,true)", [req.id], /already been decided/);
+  const [kept] = await q(sup, "select status, candidate_name from lead_deletions where id=$1", [req.id]);
+  assert.equal(kept.status, "approved"); assert.ok(kept.candidate_name);
+  // rejecting keeps the lead
+  await q(admin, "select request_lead_deletion($1,'Not needed')", [b.id]);
+  const [req2] = await q(sup, "select id from lead_deletions where status='pending'");
+  await q(sup, "select decide_deletion($1,false,'Keep it')", [req2.id]);
+  assert.equal((await q(sup, "select count(*)::int n from leads where id=$1", [b.id]))[0].n, 1);
+  // the super admin deletes directly
+  await q(sup, "select delete_lead($1,'Test data')", [c.id]);
+  assert.equal((await q(sup, "select count(*)::int n from leads where id=$1", [c.id]))[0].n, 0);
+  const logs = (await q(sup, "select action from activity_logs")).map((r) => r.action);
+  for (const x of ["Lead deletion requested", "Lead deleted", "Lead deletion rejected"]) assert.ok(logs.includes(x), x);
+  await denied(sup, "select remove_lead($1,'')", [b.id], /permission denied/);
+});
+
+await test("only the super admin deletes a user; admins just switch accounts on and off", async () => {
+  const mk = (email, role) => db.transaction(async (tx) => {
+    const nid = randomUUID();
+    await insertAuthUser(tx, nid, email, "test-password");
+    await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [sup]);
+    await tx.exec("set local role authenticated");
+    await tx.query("select create_user($1,'Temp Person',$2,'',$3,null)", [nid, email, role]);
+    return nid;
+  });
+  const temp = await mk("temp.person@example.com", "recruiter");
+  await denied(admin, "select delete_user($1)", [temp], /permission/);
+  await denied(niv, "select delete_user($1)", [temp], /permission/);
+  await q(admin, "select set_user_status($1,'inactive')", [temp]); // admins can still switch accounts off and on
+  await q(admin, "select set_user_status($1,'active')", [temp]);
+  await denied(sup, "select delete_user($1)", [sup], /own account/);
+  // someone with history is deleted; the history stays and names become "Deleted user"
+  const [lead] = await q(sup, "select l.id from leads l where not exists (select 1 from lead_assignments a where a.lead_id=l.id and a.assignment_status='active') limit 1");
+  await q(sup, "select assign_leads($1::jsonb)", [JSON.stringify([{ lead_id: lead.id, recruiter_id: temp }])]);
+  await q(temp, "select update_lead_status($1,'Interested','temp note')", [lead.id]);
+  // deleting them while they hold the lead unassigns it
+  await q(sup, "select delete_user($1)", [temp]);
+  assert.equal((await q(sup, "select count(*)::int n from lead_assignments where lead_id=$1 and assignment_status='active'", [lead.id]))[0].n, 0);
+  assert.equal((await q(sup, "select count(*)::int n from lead_assignments where lead_id=$1 and recruiter_id is null and assignment_status='reassigned'", [lead.id]))[0].n, 1);
+  assert.equal((await q(sup, "select count(*)::int n from leads where id=$1", [lead.id]))[0].n, 1); // the lead stays
+  assert.match((await q(sup, "select description from activity_logs where action='User deleted' order by created_at desc limit 1"))[0].description, /1 lead\(s\) unassigned/);
+  assert.equal((await q(sup, "select count(*)::int n from profiles where id=$1", [temp]))[0].n, 0);
+  assert.equal((await q(sup, "select count(*)::int n from lead_activities where lead_id=$1 and recruiter_id is null and feedback='temp note'", [lead.id]))[0].n, 1);
+  assert.ok((await q(sup, "select count(*)::int n from activity_logs where action='User deleted'"))[0].n >= 1);
+  await denied(sup, "select delete_user($1)", [temp], /not found/);
+  // the last Super Admin cannot be deleted
+  await denied(admin, "select delete_user($1)", [sup], /permission/);
 });
 
 await test("a profile photo must be a small JPEG and only sets your own", async () => {

@@ -2,9 +2,10 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { runAs } from "@/lib/db";
 import { recruitersIn } from "@/lib/types";
-import { getActivities, getAssignments, getLeads, getOptions, getRequests, getUsers } from "@/lib/data";
+import { getActivities, getAssignments, getLeads, getOptions, getDeletions, getRequests, getUsers } from "@/lib/data";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { AssignOne, StatusForm } from "@/components/forms";
+import { DeleteLeadButton } from "@/components/deletion";
 import { EditLeadButton } from "@/components/lead-edit";
 import { Timeline } from "@/components/lists";
 import { RecruiterRequests, RequestTable } from "@/components/requests";
@@ -15,9 +16,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const user = await requireUser("super_admin", "admin", "recruiter");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { lead, activities, assignments, users, options, requests } = await runAs(user.id, async (tx) => ({
+  const { lead, activities, assignments, users, options, requests, deletions } = await runAs(user.id, async (tx) => ({
     lead: (await getLeads(tx, id))[0], activities: await getActivities(tx, id),
-    assignments: await getAssignments(tx, id), users: await getUsers(tx), options: await getOptions(tx), requests: await getRequests(tx, id),
+    assignments: await getAssignments(tx, id), users: await getUsers(tx), options: await getOptions(tx), requests: await getRequests(tx, id), deletions: user.role === "recruiter" ? [] : await getDeletions(tx, id),
   }));
   if (!lead) notFound(); // includes leads that belong to another recruiter
   const isRecruiter = user.role === "recruiter";
@@ -35,7 +36,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <PageHeader title={lead.candidate_name} subtitle={lead.code}>{lead.status !== "New" && <Badge>{lead.status}</Badge>}</PageHeader>
+      <PageHeader title={lead.candidate_name} subtitle={lead.code}>{lead.status !== "New" && <Badge>{lead.status}</Badge>}{!isRecruiter && <DeleteLeadButton lead={lead} superAdmin={user.role === "super_admin"} pendingRequest={deletions.some((d) => d.status === "pending")} />}</PageHeader>
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
           <Card title="Lead details" action={!isRecruiter && <EditLeadButton lead={lead} options={options} />}>

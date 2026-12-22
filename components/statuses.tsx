@@ -3,23 +3,19 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Modal, useAction } from "./client";
 import { Badge, Button, Card, Empty, Field, Input, Select } from "./ui";
-import { addStatus, removeStatus, saveStatusStages } from "@/app/actions";
-import { STAGES, type Options } from "@/lib/types";
-
-const stageOptions = Object.entries(STAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>);
+import { addStatus, removeStatus } from "@/app/actions";
+import type { Options } from "@/lib/types";
 
 export function StatusManager({ statuses, used }: { statuses: Options["calling_status"]; used: Record<string, number> }) {
   const [value, setValue] = useState("");
-  const [stage, setStage] = useState("open");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState("");
   const { run, pending } = useAction();
   return (
     <div className="max-w-2xl space-y-4">
       <Card title="Add a calling status">
-        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); run(() => addStatus(value, stage), "Status added.", () => { setValue(""); setStage("open"); }); }}>
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); run(() => addStatus(value), "Status added.", () => setValue("")); }}>
           <div className="min-w-48 flex-1"><Field label="Status name"><Input required maxLength={60} value={value} onChange={(e) => setValue(e.target.value)} /></Field></div>
-          <div className="w-52"><Field label="What it means"><Select value={stage} onChange={(e) => setStage(e.target.value)}>{stageOptions}</Select></Field></div>
           <Button type="submit" disabled={pending}>Add status</Button>
         </form>
       </Card>
@@ -29,15 +25,12 @@ export function StatusManager({ statuses, used }: { statuses: Options["calling_s
             {statuses.map((s) => (
               <li key={s.value} data-status={s.value} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                 <span className="flex-1"><Badge>{s.value}</Badge> <span className="text-xs text-slate-500">{used[s.value] ? `${used[s.value]} lead(s)` : "not used yet"}</span></span>
-                <Select aria-label={`Meaning of ${s.value}`} className="!w-52" value={s.stage} disabled={pending}
-                  onChange={(e) => run(() => saveStatusStages({ [s.value]: e.target.value }), "Meaning saved.")}>{stageOptions}</Select>
                 <Button variant="ghost" aria-label={`Remove ${s.value}`} title="Remove" disabled={pending}
                   onClick={() => { if (used[s.value]) { setMoveTo(""); setDeleting(s.value); } else run(() => removeStatus(s.value), "Status removed."); }}><Trash2 size={15} className="text-red-600" /></Button>
               </li>
             ))}
           </ul>
         )}
-        <p className="mt-3 text-xs text-slate-500">The meaning drives conversions, follow-ups and dashboard counts.</p>
       </Card>
       {deleting && (
         <Modal title={`Delete "${deleting}"?`} onClose={() => setDeleting(null)}>

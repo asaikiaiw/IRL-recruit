@@ -4,7 +4,7 @@ import { getActivities, getLeads, getOptions, getUsers } from "@/lib/data";
 import { performance } from "@/lib/perf";
 import { count, today } from "@/lib/format";
 import { statusList, recruitersIn } from "@/lib/types";
-import { Bars } from "@/components/charts";
+import { Bars, Donut } from "@/components/charts";
 import { ExportButton } from "@/components/tables";
 import { RoleTable } from "@/components/roles";
 import { roleStats } from "@/lib/roles";
@@ -45,7 +45,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         ["Conversion rate", `${leads.length ? Math.round((converted / leads.length) * 100) : 0}%`]]} />
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <Card title="Leads by location"><Bars data={locations} /></Card>
-        <Card title="Leads by status"><Bars data={statuses.map((name) => ({ name, value: leads.filter((l) => l.status === name).length }))} /></Card>
+        <Card title="Leads by status"><Donut data={statuses.map((name) => ({ name, value: leads.filter((l) => l.status === name).length }))} /></Card>
       </div>
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <Card title="Leads by role"><Bars data={roles.map((x) => ({ name: x.role, value: x.total }))} /></Card>

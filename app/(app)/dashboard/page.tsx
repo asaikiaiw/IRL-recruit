@@ -4,7 +4,7 @@ import { getActivities, getLeads, getLogs, getOptions, getUsers } from "@/lib/da
 import { performance } from "@/lib/perf";
 import { count, today } from "@/lib/format";
 import { isOpen, statusList, recruitersIn } from "@/lib/types";
-import { Bars } from "@/components/charts";
+import { Bars, Donut } from "@/components/charts";
 import { FollowUps, RecentLogs, Timeline } from "@/components/lists";
 import { PerfTable } from "@/components/tables";
 import { RoleTable } from "@/components/roles";
@@ -62,7 +62,7 @@ export default async function Dashboard() {
       <DashboardTiles tiles={staffTiles(isSuper, users, recruiters, leads, perf)} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Leads by location"><Bars data={byLocation} series={[["assigned", "Assigned"], ["unassigned", "Unassigned"]]} stacked /></Card>
-        <Card title="Leads by status"><Bars data={byStatus} /></Card>
+        <Card title="Leads by status"><Donut data={byStatus} /></Card>
         <Card title="Leads by role"><Bars data={roles.map((r) => ({ name: r.role, value: r.total }))} /></Card>
         <Card title="Role-wise conversion %"><Bars data={roles.map((r) => ({ name: r.role, value: r.rate }))} /></Card>
         <Card title="Role-wise analytics" className="lg:col-span-2"><RoleTable rows={roles} /></Card>

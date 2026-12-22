@@ -161,6 +161,10 @@ export async function bulkAddUsers(people: { name: string; email: string }[], ro
   });
 }
 
+export async function deleteUser(id: string) {
+  return act(async (me) => { await call(me.id, "select delete_user($1)", [id]); });
+}
+
 export async function setUserStatus(id: string, status: "active" | "inactive") {
   return act(async (me) => {
     await call(me.id, "select set_user_status($1,$2)", [id, status]);
@@ -176,8 +180,8 @@ export async function setMyAvatar(avatar: string | null) {
   return act(async (me) => { await call(me.id, "select set_my_avatar($1)", [avatar]); });
 }
 
-export async function addStatus(value: string, stage: string) {
-  return act(async (me) => { await call(me.id, "select add_status($1,$2)", [value, stage]); });
+export async function addStatus(value: string) {
+  return act(async (me) => { await call(me.id, "select add_status($1)", [value]); });
 }
 
 export async function removeStatus(value: string, moveTo = "") {
@@ -313,4 +317,15 @@ export async function decideAddition(id: string, approve: boolean, note: string)
 }
 export async function addApprovedLead(id: string) {
   return act(async (me) => { await call(me.id, "select add_approved_lead($1)", [id]); });
+}
+
+// Only the Super Admin deletes a lead. An Admin asks, and the lead goes when the Super Admin approves.
+export async function deleteLead(leadId: string, reason: string) {
+  return act(async (me) => { await call(me.id, "select delete_lead($1,$2)", [leadId, reason || null]); });
+}
+export async function requestLeadDeletion(leadId: string, reason: string) {
+  return act(async (me) => { await call(me.id, "select request_lead_deletion($1,$2)", [leadId, reason]); });
+}
+export async function decideDeletion(id: string, approve: boolean, note: string) {
+  return act(async (me) => { await call(me.id, "select decide_deletion($1,$2,$3)", [id, approve, note || null]); });
 }

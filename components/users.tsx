@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Eye, KeyRound, Pencil, Plus, Power, Users } from "lucide-react";
+import { Eye, KeyRound, Pencil, Plus, Power, Trash2, Users } from "lucide-react";
 import { DataTable, Modal, useAction, useToast } from "./client";
 import { Avatar } from "./avatar";
 import { BulkAdd } from "./bulk-users";
 import { Badge, Button, Field, Input, PageHeader, Select } from "./ui";
-import { saveUser, setUserStatus, resetUserPassword, type UserInput } from "@/app/actions";
+import { deleteUser, saveUser, setUserStatus, resetUserPassword, type UserInput } from "@/app/actions";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { ROLE_LABEL, rolesLabel, type Role, type User } from "@/lib/types";
 
@@ -16,6 +16,7 @@ export function UsersClient({ users, meId, isSuper }: { users: User[]; meId: str
   const [form, setForm] = useState<UserInput | null>(null);
   const [bulk, setBulk] = useState(false);
   const [toggle, setToggle] = useState<User | null>(null);
+  const [removing, setRemoving] = useState<User | null>(null);
   const [tempPw, setTempPw] = useState<{ name: string; password: string } | null>(null);
   const { run, pending } = useAction();
   const toast = useToast();
@@ -57,6 +58,9 @@ export function UsersClient({ users, meId, isSuper }: { users: User[]; meId: str
                 )}
                 {u.id !== meId && !locked(u) && (
                   <Button variant="ghost" aria-label={`${u.status === "active" ? "Deactivate" : "Activate"} ${u.name}`} title={u.status === "active" ? "Deactivate" : "Activate"} onClick={() => setToggle(u)}><Power size={15} className={u.status === "active" ? "text-red-600" : "text-green-600"} /></Button>
+                )}
+                {isSuper && u.id !== meId && (
+                  <Button variant="ghost" aria-label={`Delete ${u.name}`} title="Delete user" onClick={() => setRemoving(u)}><Trash2 size={15} className="text-red-600" /></Button>
                 )}
               </span>
             ) },
@@ -102,6 +106,16 @@ export function UsersClient({ users, meId, isSuper }: { users: User[]; meId: str
             <Button variant="secondary" onClick={() => setToggle(null)}>Cancel</Button>
             <Button variant={toggle.status === "active" ? "danger" : "primary"} disabled={pending}
               onClick={() => run(() => setUserStatus(toggle.id, toggle.status === "active" ? "inactive" : "active"), "Account status updated.", () => setToggle(null))}>Confirm</Button>
+          </div>
+        </Modal>
+      )}
+      {removing && (
+        <Modal title={`Delete ${removing.name}?`} onClose={() => setRemoving(null)}>
+          <p className="mb-2 text-sm">This permanently removes the account ({removing.email}). They can no longer sign in.</p>
+          <p className="mb-4 text-sm text-slate-600">Any leads assigned to them become unassigned and go back to the pool. Their past work stays, shown as “Deleted user”. To only stop them signing in, deactivate them instead.</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setRemoving(null)}>Cancel</Button>
+            <Button variant="danger" disabled={pending} data-testid="confirm-delete-user" onClick={() => run(() => deleteUser(removing.id), "User deleted.", () => setRemoving(null))}>Delete user</Button>
           </div>
         </Modal>
       )}

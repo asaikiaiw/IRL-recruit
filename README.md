@@ -68,6 +68,8 @@ and role-checking functions for every write.
   to be chosen from the existing lists, the same rule the recruiter's update already follows.
 - Recruiters cannot change a lead's role or email themselves. They send a request (lead page); Admins and Super Admin see it under Requests (and in the bell), then approve, reject, or approve with a different role. For email, an approval lets the recruiter type the new email once.
 - A recruiter can ask to add a brand-new candidate (My Leads, Request new candidate; source, role and location are dropdowns). Admins approve it under Requests, and only then can the recruiter click Add to my leads, which creates the lead and assigns it to them. Sources are managed under Control Central, Sources.
+- Only the Super Admin can delete a lead (Delete lead on its page). An Admin sends a deletion request with a reason; the lead is deleted when the Super Admin approves it under Requests, and kept if rejected. Deleting a lead removes its feedback and assignment history; the Activity Log keeps a record.
+- Only the Super Admin can delete a user (the bin icon in User Management). Leads they hold become unassigned and return to the pool; it is refused for yourself or the last Super Admin. Their past work stays, shown as "Deleted user". Admins can only mark their recruiters and interviewers active or inactive.
 - Admins cannot create or change Admin or Super Admin accounts, or open Settings.
 - A user may hold two roles and switches between them in the sidebar. A Super Admin can give any pair;
   an Admin can give only Recruiter and Interviewer. Recruiters do not belong to a particular Admin: every Admin

@@ -71,3 +71,8 @@ html {
 .bg-white { background-color: var(--surface); }
 /* The sidebar is navy in both modes and keeps its light text. */
 .sidebar { --color-slate-300: #cbd5e1; --color-slate-400: #94a3b8; }
+
+/* Calling-status badge colours from the hiring sheet. */
+.tone-yellow { background: light-dark(#fde9a9, #4a3b0b); color: light-dark(#7a5400, #fde68a); }
+.tone-red { background: light-dark(#f8c9c5, #4a1a18); color: light-dark(#b3150e, #fca5a5); }
+.tone-green { background: light-dark(#c8e8c8, #143a22); color: light-dark(#14753a, #bbf7d0); }

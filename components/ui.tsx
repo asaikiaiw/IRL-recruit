@@ -64,7 +64,14 @@ const tones: Record<string, string> = {
   active: "bg-green-100 text-green-800", valid: "bg-green-100 text-green-800",
   duplicate: "bg-amber-50 text-amber-800", invalid: "bg-rose-50 text-rose-700",
 };
-// Calling statuses come from the sheet, so colour unfamiliar ones by their wording.
+// The hiring team's calling statuses keep the colours they have in their sheet: yellow (in progress), red (ended), green (moving forward or joined).
+const SHEET_TONE: Record<string, string> = Object.fromEntries([
+  ...["Yet to Reach", "Requested Call Back", "Yet To Offer"].map((s) => [s.toLowerCase(), "tone-yellow"]),
+  ...["Candidate Not Interested", "Screening Reject", "Not Connected", "Round 1 Reject", "Round 1 No Show", "Training Stage No Show", "Training Reject",
+    "Insufficient Document", "BGV Failed", "Offer Declined", "Round 2 Reject", "Round 2 No Show"].map((s) => [s.toLowerCase(), "tone-red"]),
+  ...["Training Stage", "Document Stage", "Offered", "Joined", "Round 1 Pending", "Round 2 Pending"].map((s) => [s.toLowerCase(), "tone-green"]),
+]);
+// Other calling statuses come from the sheet, so colour unfamiliar ones by their wording.
 function guessTone(s: string) {
   if (/(not (interested|selected|suitable|looking|eligible)|reject|invalid|wrong|declin|dropped)|^no$/i.test(s)) return tones.invalid;
   if (/follow|call ?back|later/i.test(s)) return tones["Follow-up Required"];
@@ -72,7 +79,7 @@ function guessTone(s: string) {
   if (/interested|shortlist|^yes$/i.test(s)) return tones.Interested;
 }
 export const Badge = ({ children }: { children: string }) => (
-  <span className={cx("inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", tones[children] ?? guessTone(children) ?? "bg-slate-100 text-slate-600")}>{children}</span>
+  <span className={cx("inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", SHEET_TONE[children.toLowerCase()] ?? tones[children] ?? guessTone(children) ?? "bg-slate-100 text-slate-600")}>{children}</span>
 );
 
 export const Empty = ({ children }: { children: ReactNode }) => <p className="py-8 text-center text-sm text-slate-500">{children}</p>;
