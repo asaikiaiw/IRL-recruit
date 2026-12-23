@@ -118,3 +118,9 @@ The calling statuses, roles, sources, locations, reasons, shifts and each role's
 `config/control-central.json` holds a copy of them. On any PC, stop the app and run `node scripts/import-control-central.mjs`, then restart,
 and that PC gets the same dropdowns. The lists in the database are replaced by the file; leads keep their values, and leads with a calling
 status that is not in the file go back to blank.
+
+## Keeping only the two Super Admins
+
+With the app stopped, `node scripts/setup-super-admins.mjs` makes asaikia@ailabs.instawork.com and mjoshi@ailabs.instawork.com Super Admins
+(creating them, or giving the demo password to one that has none) and deletes every other account. Their leads become unassigned; no lead is deleted.
+Safe to run again.
