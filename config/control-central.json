@@ -1,0 +1,140 @@
+{
+  "options": {
+    "calling_status": [
+      {
+        "value": "Yet to Reach",
+        "stage": "open"
+      },
+      {
+        "value": "Requested Call Back",
+        "stage": "follow_up"
+      },
+      {
+        "value": "Candidate Not Interested",
+        "stage": "closed"
+      },
+      {
+        "value": "Screening Reject",
+        "stage": "closed"
+      },
+      {
+        "value": "Not Connected",
+        "stage": "closed"
+      },
+      {
+        "value": "Training Stage",
+        "stage": "interested"
+      },
+      {
+        "value": "Round 1 Reject",
+        "stage": "closed"
+      },
+      {
+        "value": "Round 1 No Show",
+        "stage": "closed"
+      },
+      {
+        "value": "Training Stage No Show",
+        "stage": "closed"
+      },
+      {
+        "value": "Training Reject",
+        "stage": "closed"
+      },
+      {
+        "value": "Document Stage",
+        "stage": "interested"
+      },
+      {
+        "value": "Insufficient Document",
+        "stage": "closed"
+      },
+      {
+        "value": "BGV Failed",
+        "stage": "closed"
+      },
+      {
+        "value": "Offered",
+        "stage": "interested"
+      },
+      {
+        "value": "Offer Declined",
+        "stage": "closed"
+      },
+      {
+        "value": "Joined",
+        "stage": "converted"
+      },
+      {
+        "value": "Round 2 Reject",
+        "stage": "closed"
+      },
+      {
+        "value": "Round 2 No Show",
+        "stage": "closed"
+      },
+      {
+        "value": "Round 1 Pending",
+        "stage": "interested"
+      },
+      {
+        "value": "Round 2 Pending",
+        "stage": "interested"
+      },
+      {
+        "value": "Yet To Offer",
+        "stage": "open"
+      }
+    ],
+    "location": [
+      "Bangalore",
+      "Bhopal",
+      "Hyderabad",
+      "Indore",
+      "Kolhapur",
+      "Mangalore",
+      "Pune",
+      "Rajampet",
+      "Surat"
+    ],
+    "reason": [
+      "Location issues",
+      "Looking for part time",
+      "Not comfortable with contract",
+      "Not interested in field job",
+      "Salary issues",
+      "Not looking for a job",
+      "Working in other organization"
+    ],
+    "role": [
+      "Data Captain",
+      "Data Collector",
+      "Field Officer",
+      "Intercity Field Officer",
+      "Regional Sales Manager"
+    ],
+    "shift": [
+      "Night Shift",
+      "Day Shift",
+      "Day/Night"
+    ],
+    "source": [
+      "Apna",
+      "CJS",
+      "HappieHire",
+      "HR Globe",
+      "Naukri",
+      "Nikunj",
+      "Quess",
+      "RecruitEforU",
+      "Referral",
+      "Teamlease",
+      "WorkIndia"
+    ]
+  },
+  "roleShifts": {
+    "Data Captain": "Day Shift",
+    "Intercity Field Officer": "Day/Night",
+    "Regional Sales Manager": "Day Shift"
+  }
+}

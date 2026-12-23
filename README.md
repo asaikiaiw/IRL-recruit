@@ -112,3 +112,9 @@ The session cookie becomes `Secure` automatically once requests arrive via Caddy
 the `X-Forwarded-Proto: https` header the app checks for (see `isHttps()` in `lib/auth.ts`). Using a
 different reverse proxy or host, make sure it sets that same header and that port 3000 itself is
 never reachable from outside the machine.
+## Sharing the Control Central lists
+
+The calling statuses, roles, sources, locations, reasons, shifts and each role's fixed shift live in the database, which is not in git.
+`config/control-central.json` holds a copy of them. On any PC, stop the app and run `node scripts/import-control-central.mjs`, then restart,
+and that PC gets the same dropdowns. The lists in the database are replaced by the file; leads keep their values, and leads with a calling
+status that is not in the file go back to blank.
