@@ -14,13 +14,12 @@ const FIELDS: [key: string, label: string, required: boolean, guess: RegExp][] =
   ["email", "Email ID", false, /e-?mail/i],
   ["location", "Hiring Location", true, /location/i],
   ["job_role", "Role", false, /^(job )?(role|position|profile)/i],
-  ["calling_status", "Calling Status", false, /calling|call status|^status$/i],
-  ["reason", "Reason if NO", false, /reason/i],
 ];
+// Only these six columns are taken from a sheet. Everything else in it is ignored.
+// The two fields below are not uploaded: statuses and reasons are set by recruiters in the app.
+const NOT_UPLOADED = ["calling_status", "reason"];
 // Fields whose dropdown in the sheet becomes the dropdown in the app.
-const LISTS = { source: "source", location: "location", job_role: "role", calling_status: "calling_status" } as const;
-// "Date Added" is the day of upload, so a column with that name is not imported.
-const IGNORED = /^date added$/i;
+const LISTS = { source: "source", location: "location", job_role: "role" } as const;
 type Sheet = { file: string; headers: string[]; rows: string[][]; lists: Record<number, string[]> };
 
 export function UploadClient() {
@@ -72,14 +71,11 @@ export function UploadClient() {
     }
   }
 
-  const mapped = () => sheet!.rows.map((r) => {
-    const used = new Set(Object.values(map));
-    sheet!.headers.forEach((h, i) => IGNORED.test(h) && used.add(i));
-    return {
-      ...Object.fromEntries(FIELDS.map(([k]) => [k, map[k] === undefined ? "" : r[map[k]] ?? ""])),
-      custom_fields: Object.fromEntries(sheet!.headers.map((h, i) => [h, r[i] ?? ""]).filter(([, v], i) => !used.has(i) && v !== "")),
-    } as Record<string, unknown>;
-  });
+  const mapped = () => sheet!.rows.map((r) => ({
+    ...Object.fromEntries(FIELDS.map(([k]) => [k, map[k] === undefined ? "" : r[map[k]] ?? ""])),
+    ...Object.fromEntries(NOT_UPLOADED.map((k) => [k, ""])),
+    custom_fields: {},
+  } as Record<string, unknown>));
   const dropdowns = () => Object.fromEntries(Object.entries(LISTS)
     .filter(([key]) => map[key] !== undefined && sheet!.lists[map[key]])
     .map(([key, field]) => [field, sheet!.lists[map[key]]]));
@@ -125,7 +121,7 @@ export function UploadClient() {
                 </label>
               ))}
             </div>
-            <p className="mt-3 text-xs text-slate-500">Date Added is set to the day of upload. Other columns you do not map are kept as additional lead information.</p>
+            <p className="mt-3 text-xs text-slate-500">Only these six columns are taken from the sheet. Any other column is ignored, and Date Added is set to the day of upload.</p>
           </Card>
           <Card title="Dropdowns found in this sheet">
             {!Object.keys(dropdowns()).length
@@ -134,13 +130,13 @@ export function UploadClient() {
                   <div key={key}><dt className="text-xs font-semibold text-slate-600">{label}</dt>
                     <dd className="flex flex-wrap gap-1">{sheet.lists[map[key]].map((v) => <Badge key={v}>{v}</Badge>)}</dd></div>
                 ))}</dl>}
-            <p className="mt-3 text-xs text-slate-500">On confirm, the Source, Role and Hiring Location lists are replaced. New Calling Statuses are added to the list kept under Calling Status; none are removed.</p>
+            <p className="mt-3 text-xs text-slate-500">On confirm, the Source, Role and Hiring Location lists are replaced. Calling statuses in the sheet are not used.</p>
           </Card>
-          <Card title={`Preview (first 5 of ${sheet.rows.length} rows)`}>
+          <Card title={`Preview of the six columns (first 5 of ${sheet.rows.length} rows)`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="text-xs text-slate-500"><tr>{sheet.headers.map((h) => <th key={h} className="whitespace-nowrap px-2 py-1">{h}</th>)}</tr></thead>
-                <tbody>{sheet.rows.slice(0, 5).map((r, i) => <tr key={i} className="border-t border-slate-100">{sheet.headers.map((h, j) => <td key={h} className="whitespace-nowrap px-2 py-1">{r[j]}</td>)}</tr>)}</tbody>
+                <thead className="text-xs text-slate-500"><tr>{FIELDS.map(([k, label]) => <th key={k} className="whitespace-nowrap px-2 py-1">{label}</th>)}</tr></thead>
+                <tbody>{sheet.rows.slice(0, 5).map((r, i) => <tr key={i} className="border-t border-slate-100">{FIELDS.map(([k]) => <td key={k} className="whitespace-nowrap px-2 py-1">{map[k] === undefined ? "" : r[map[k]]}</td>)}</tr>)}</tbody>
               </table>
             </div>
           </Card>

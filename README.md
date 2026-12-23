@@ -135,3 +135,8 @@ return to the pool; assign them again from Lead Assignment. Turning the account 
 On Lead Management, tick leads (the top box ticks every lead the filters currently show, across pages) and use **Delete N** (Super Admin) or
 **Request deletion of N** (Admin). An Admin's batch becomes one request per lead; the Super Admin can approve or reject all the waiting
 requests together on the Requests page. Lead tables (including My Leads) have a **Date Added** From / To filter.
+
+## What a bulk upload takes
+
+Only six columns are read from a sheet: Source, Candidate Name, Phone No., Email ID, Hiring Location and Role. Every other column
+(Calling Status, Reason, Date Added, experience, notes and so on) is ignored. Uploaded leads start with a blank calling status, and Date Added is the day of upload.
