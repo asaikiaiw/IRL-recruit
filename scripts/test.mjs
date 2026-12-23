@@ -131,9 +131,6 @@ await test("an admin cannot change someone who is also an admin", async () => {
   await denied(admin, "select set_user_status($1,'inactive')", [rahul], /only manage Recruiters/);
   await denied(admin, edit, [rahul, "x", "taken-over@example.com", "recruiter", null], /only manage Recruiters/);
 });
-await test("removing the Recruiter role needs the leads reassigned first", async () => {
-  await denied(sup, edit, [rahul, "Rahul Nair", "rahul@example.com", "admin", null], /Reassign/);
-});
 await test("a sheet's dropdowns become the choices, and drive the rules", async () => {
   const options = { calling_status: ["Yes - Interested", "Call Back Later", "No", "Selected"], source: ["Naukri"], role: ["Tester"] };
   const row = { ...candidate(900, "Pune"), source: "Naukri", job_role: "Tester", calling_status: "" };
@@ -393,6 +390,61 @@ await test("only the super admin deletes a user; admins just switch accounts on 
   await denied(sup, "select delete_user($1)", [temp], /not found/);
   // the last Super Admin cannot be deleted
   await denied(admin, "select delete_user($1)", [sup], /permission/);
+});
+
+await test("taking the Recruiter role away, or deactivating a recruiter, unassigns their leads", async () => {
+  const mk = (email) => db.transaction(async (tx) => {
+    const nid = randomUUID();
+    await insertAuthUser(tx, nid, email, "test-password");
+    await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [sup]);
+    await tx.exec("set local role authenticated");
+    await tx.query("select create_user($1,'Temp Person',$2,'','recruiter',null)", [nid, email]);
+    return nid;
+  });
+  const free = () => q(sup, "select l.id from leads l where not exists (select 1 from lead_assignments a where a.lead_id=l.id and a.assignment_status='active') limit 2");
+  const held = async (id) => (await q(sup, "select count(*)::int n from lead_assignments where recruiter_id=$1 and assignment_status='active'", [id]))[0].n;
+  // role change: an Interviewer-only account no longer holds leads
+  const a = await mk("role.change@example.com");
+  const [l1, l2] = await free();
+  await q(sup, "select assign_leads($1::jsonb)", [JSON.stringify([{ lead_id: l1.id, recruiter_id: a }])]);
+  assert.equal(await held(a), 1);
+  await q(sup, "select update_user($1,'Temp Person','role.change@example.com','','interviewer',null)", [a]);
+  assert.equal(await held(a), 0);
+  assert.equal((await q(sup, "select count(*)::int n from lead_assignments where lead_id=$1 and assignment_status='active'", [l1.id]))[0].n, 0);
+  assert.match((await q(sup, "select description from activity_logs where action='Role changed' order by created_at desc limit 1"))[0].description, /1 lead\(s\) unassigned/);
+  // keeping the Recruiter role (as the second role) keeps the leads
+  const b = await mk("keeps.role@example.com");
+  await q(sup, "select assign_leads($1::jsonb)", [JSON.stringify([{ lead_id: l2.id, recruiter_id: b }])]);
+  await q(sup, "select update_user($1,'Temp Person','keeps.role@example.com','','admin','recruiter')", [b]);
+  assert.equal(await held(b), 1);
+  // deactivating unassigns; switching back on does not bring them back
+  await q(sup, "select set_user_status($1,'inactive')", [b]);
+  assert.equal(await held(b), 0);
+  assert.match((await q(sup, "select description from activity_logs where action='User deactivated' order by created_at desc limit 1"))[0].description, /1 lead\(s\) unassigned/);
+  await q(sup, "select set_user_status($1,'active')", [b]);
+  assert.equal(await held(b), 0);
+});
+
+await test("many leads are deleted at once; an admin's batch becomes requests the Super Admin decides together", async () => {
+  const pick = (n) => q(sup, `select id from leads order by lead_no desc limit ${n}`);
+  const total = await count(sup, "leads");
+  const [a, b, c, d] = (await pick(4)).map((r) => r.id);
+  await denied(rahul, "select delete_leads($1::uuid[],null)", [[a]], /permission/);
+  await denied(admin, "select delete_leads($1::uuid[],null)", [[a]], /permission/);
+  await denied(sup, "select delete_leads($1::uuid[],null)", [[]], /at least one/);
+  await denied(admin, "select request_leads_deletion($1::uuid[],'')", [[a, b]], /Say why/);
+  assert.equal((await q(admin, "select request_leads_deletion($1::uuid[],'old batch') n", [[a, b, c]]))[0].n, 3);
+  assert.equal(await count(sup, "leads"), total); // nothing is deleted until the Super Admin approves
+  await denied(admin, "select request_leads_deletion($1::uuid[],'again')", [[a, b]], /already have/);
+  assert.equal((await q(admin, "select request_leads_deletion($1::uuid[],'again') n", [[b, d]]))[0].n, 1); // only the lead without a waiting request
+  await denied(admin, "select decide_deletions($1::uuid[],true,null)", [[a]], /permission/);
+  const waiting = (await q(sup, "select id from lead_deletions where status='pending' order by created_at")).map((r) => r.id);
+  assert.equal(waiting.length, 4);
+  assert.equal((await q(sup, "select decide_deletions($1::uuid[],false,'keep') n", [waiting.slice(0, 1)]))[0].n, 1); // reject one
+  assert.equal((await q(sup, "select decide_deletions($1::uuid[],true,null) n", [waiting]))[0].n, 3); // the rest, skipping the one already decided
+  assert.equal(await count(sup, "leads"), total - 3);
+  assert.equal((await q(sup, "select delete_leads($1::uuid[],'clean up') n", [[(await pick(1))[0].id]]))[0].n, 1);
+  assert.equal(await count(sup, "leads"), total - 4);
 });
 
 await test("a profile photo must be a small JPEG and only sets your own", async () => {

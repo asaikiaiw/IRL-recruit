@@ -15,7 +15,7 @@ export default async function LeadsPage() {
     <>
       <PageHeader title={mine ? "My Leads" : "Lead Management"} subtitle={mine ? "Only leads assigned to you" : "All uploaded leads"} />
       {mine && <div className="mb-4"><NewCandidates rows={additions} options={options} /></div>}
-      <Card><LeadsTable leads={leads} options={options} mine={mine} team={recruitersIn(users).map((u) => u.id)} recruiters={recruitersIn(users).filter((u) => u.status === "active")} /></Card>
+      <Card><LeadsTable leads={leads} options={options} mine={mine} superAdmin={user.role === "super_admin"} team={recruitersIn(users).map((u) => u.id)} recruiters={recruitersIn(users).filter((u) => u.status === "active")} /></Card>
     </>
   );
 }

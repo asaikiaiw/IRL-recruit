@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { DataTable, Modal, useAction, type Column } from "./client";
 import { Badge, Button, Field, Input, Select } from "./ui";
+import { BulkDeleteButton } from "./deletion";
 import { assignLeads, reassignLeads, setLeadShift, updateLeadStatus } from "@/app/actions";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { ROLE_LABEL, type Assignment, type Lead, type Log, type Options, type User } from "@/lib/types";
@@ -22,7 +23,7 @@ const leadLink = (id: string, text: string) => <Link href={`/leads/${id}`} class
 
 // team: ids of the recruiters whose leads this user may move.
 // Recruiters change a lead's status straight from the row. A status that needs a follow-up date or a reason asks for it first.
-export function LeadsTable({ leads, options, recruiters = [], team = [], mine }: { leads: Lead[]; options?: Options; recruiters?: User[]; team?: string[]; mine?: boolean }) {
+export function LeadsTable({ leads, options, recruiters = [], team = [], mine, superAdmin }: { leads: Lead[]; options?: Options; recruiters?: User[]; team?: string[]; mine?: boolean; superAdmin?: boolean }) {
   const [quick, setQuick] = useState<{ lead: Lead; status: string; stage?: string } | null>(null);
   const [extra, setExtra] = useState("");
   const [selected, setSelected] = useState(new Set<string>());
@@ -80,7 +81,7 @@ export function LeadsTable({ leads, options, recruiters = [], team = [], mine }:
 
   return (
     <>
-      <DataTable rows={leads} columns={columns} rowKey={(l) => l.id} fit={mine}
+      <DataTable rows={leads} columns={columns} rowKey={(l) => l.id} fit={mine} pageSize={mine ? 20 : 10} dateFilter={{ label: "Date Added", value: (l) => l.created_at }}
         filters={[{ label: "Calling Status", value: (l) => l.status === "New" ? "Not marked" : l.status }, { label: "Hiring Location", value: (l) => l.location },
           { label: "Role", value: (l) => l.job_role ?? "" }, { label: "Shift", value: (l) => l.shift ?? "" }, { label: "Source", value: (l) => l.source ?? "" },
           ...(mine ? [] : [{ label: "Recruiter", value: (l: Lead) => l.recruiter_name ?? "Unassigned" }])]}
@@ -96,6 +97,7 @@ export function LeadsTable({ leads, options, recruiters = [], team = [], mine }:
             {otherTeam > 0 && <span className="text-xs text-red-600">{otherTeam} selected lead(s) belong to another admin's team and cannot be moved.</span>}
             {mixed && <span className="text-xs text-red-600">Select only unassigned or only assigned leads.</span>}
           </>}
+          {canAssign && chosen.length > 0 && <BulkDeleteButton leads={chosen} superAdmin={!!superAdmin} onDone={done} />}
           <ExportButton file="leads.xlsx" sheets={{ Leads: leads.map((l) => ({
             "Date Added": fmtDate(l.created_at), Source: l.source, "Candidate Name": l.candidate_name, "Phone No.": l.phone, "Email ID": l.email,
             "Hiring Location": l.location, Role: l.job_role, Shift: l.shift, "Calling Status": l.status === "New" ? "" : l.status, "Reason if NO": l.reason,

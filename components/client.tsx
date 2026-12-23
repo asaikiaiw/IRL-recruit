@@ -65,19 +65,28 @@ export type Column<T> = { label: string; nowrap?: boolean; breakAnywhere?: boole
 export type Filter<T> = { label: string; value: (r: T) => string };
 
 // Search, filter, sort, paginate and (optionally) select rows.
-export function DataTable<T>({ rows, columns, rowKey, filters = [], search = true, selected, onSelect, toolbar, pageSize = 10, empty = "Nothing to show yet.", fit = false }: {
-  rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; filters?: Filter<T>[]; search?: boolean; fit?: boolean; // fit: wrap text instead of scrolling sideways
+export function DataTable<T>({ rows, columns, rowKey, filters = [], dateFilter, search = true, selected, onSelect, toolbar, pageSize = 10, empty = "Nothing to show yet.", fit = false }: {
+  rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; filters?: Filter<T>[]; dateFilter?: { label: string; value: (r: T) => Date | string | null }; search?: boolean; fit?: boolean; // fit: wrap text instead of scrolling sideways
   selected?: Set<string>; onSelect?: (s: Set<string>) => void; toolbar?: ReactNode; pageSize?: number; empty?: string;
 }) {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [sort, setSort] = useState<{ i: number; dir: 1 | -1 } | null>(null);
   const [page, setPage] = useState(0);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
+  // The day of a date in the viewer's own time zone, as yyyy-mm-dd, so it compares with the date inputs.
+  const day = (v: Date | string | null) => {
+    if (!v) return "";
+    const d = new Date(v);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
   const q = query.trim().toLowerCase();
   const digits = q.replace(/[\s+()-]/g, "");
   let shown = rows.filter((r) =>
     filters.every((f, i) => !picked[i] || f.value(r) === picked[i]) &&
+    (!dateFilter || (!from && !to) || (() => { const d = day(dateFilter.value(r)); return !!d && (!from || d >= from) && (!to || d <= to); })()) &&
     (!q || columns.some((c) => {
       const v = c.value(r);
       if (v === null || v instanceof Date) return false;
@@ -114,6 +123,15 @@ export function DataTable<T>({ rows, columns, rowKey, filters = [], search = tru
             {[...new Set(rows.map(f.value))].filter(Boolean).sort().map((o) => <option key={o}>{o}</option>)}
           </Select>
         ))}
+        {dateFilter && (
+          <span className="flex flex-wrap items-center gap-1 text-xs text-slate-500" data-testid="date-filter">
+            {dateFilter.label}
+            <Input type="date" aria-label={`${dateFilter.label} from`} value={from} max={to || undefined} className="!w-auto" onChange={(e) => { setFrom(e.target.value); setPage(0); }} />
+            to
+            <Input type="date" aria-label={`${dateFilter.label} to`} value={to} min={from || undefined} className="!w-auto" onChange={(e) => { setTo(e.target.value); setPage(0); }} />
+            {(from || to) && <button type="button" className="font-medium text-blue-700 hover:underline" onClick={() => { setFrom(""); setTo(""); setPage(0); }}>Clear</button>}
+          </span>
+        )}
         <div className="ml-auto flex flex-wrap items-center gap-2">{toolbar}</div>
       </div>
       <div className={`${fit ? "overflow-hidden" : "overflow-x-auto"} rounded-lg border border-slate-200`}>
@@ -139,7 +157,7 @@ export function DataTable<T>({ rows, columns, rowKey, filters = [], search = tru
             ))}
           </tbody>
         </table>
-        {!slice.length && <Empty>{q || picked.some(Boolean) ? "No matching records." : empty}</Empty>}
+        {!slice.length && <Empty>{q || picked.some(Boolean) || from || to ? "No matching records." : empty}</Empty>}
       </div>
       <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
         <span>{shown.length} record{shown.length === 1 ? "" : "s"}{selected?.size ? ` · ${selected.size} selected` : ""}</span>

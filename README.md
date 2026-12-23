@@ -124,3 +124,14 @@ status that is not in the file go back to blank.
 With the app stopped, `node scripts/setup-super-admins.mjs` makes asaikia@ailabs.instawork.com and mjoshi@ailabs.instawork.com Super Admins
 (creating them, or giving the demo password to one that has none) and deletes every other account. Their leads become unassigned; no lead is deleted.
 Safe to run again.
+
+## Leads of a recruiter who leaves
+
+When a recruiter is deleted, deactivated, or loses the Recruiter role, their leads become unassigned. They keep their status and history and
+return to the pool; assign them again from Lead Assignment. Turning the account back on does not give the leads back.
+
+## Deleting many leads, and the date filter
+
+On Lead Management, tick leads (the top box ticks every lead the filters currently show, across pages) and use **Delete N** (Super Admin) or
+**Request deletion of N** (Admin). An Admin's batch becomes one request per lead; the Super Admin can approve or reject all the waiting
+requests together on the Requests page. Lead tables (including My Leads) have a **Date Added** From / To filter.

@@ -326,6 +326,15 @@ export async function deleteLead(leadId: string, reason: string) {
 export async function requestLeadDeletion(leadId: string, reason: string) {
   return act(async (me) => { await call(me.id, "select request_lead_deletion($1,$2)", [leadId, reason]); });
 }
+export async function deleteLeads(ids: string[], reason: string) {
+  return act(async (me) => ({ n: Number(await call<number>(me.id, "select delete_leads($1::uuid[],$2) r", [ids, reason || null])) }));
+}
+export async function requestLeadsDeletion(ids: string[], reason: string) {
+  return act(async (me) => ({ n: Number(await call<number>(me.id, "select request_leads_deletion($1::uuid[],$2) r", [ids, reason])) }));
+}
+export async function decideDeletions(ids: string[], approve: boolean, note: string) {
+  return act(async (me) => { await call(me.id, "select decide_deletions($1::uuid[],$2,$3)", [ids, approve, note || null]); });
+}
 export async function decideDeletion(id: string, approve: boolean, note: string) {
   return act(async (me) => { await call(me.id, "select decide_deletion($1,$2,$3)", [id, approve, note || null]); });
 }
